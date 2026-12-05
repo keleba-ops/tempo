@@ -7,3 +7,4 @@ data/emails
 test-results
 playwright-report
 *.log
+.wrangler/
