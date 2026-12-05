@@ -588,3 +588,22 @@ deployment:
   intentionally out of scope.
 - **Cancellation policy:** a simple global 12-hour policy keeps the demo understandable. In a production
   product this would be configurable per business or service.
+
+## Backups and restore
+
+- **Daily snapshot** (production): `VACUUM INTO` copy in `/data/backups` on the Railway volume, newest 14 kept.
+- **Off-site copy**: each snapshot is gzipped and sent to the `tempo-mailer` Cloudflare Worker, which stores it in
+  Workers KV namespace `tempo-backups` for 30 days. The Worker route is write-only: the shared secret cannot read backups.
+- Logs to watch: `Off-site backup stored` (good) / `Off-site backup FAILED` (retried on next start or next daily run).
+
+**Restore from the off-site copy** (needs the Cloudflare login that owns the Worker):
+
+```bash
+cd workers/mailer
+npx wrangler kv key list --binding BACKUPS --remote          # pick a name
+npx wrangler kv key get <name> --binding BACKUPS --remote > backup.db.gz
+gunzip backup.db.gz                                            # -> backup.db (a normal SQLite file)
+```
+
+Then stop the API, replace `/data/trial.db` with it (e.g. via `railway ssh`), delete any `trial.db-wal` / `trial.db-shm`
+next to it, and start the API again. Treat downloaded copies as personal data: delete them when done.
