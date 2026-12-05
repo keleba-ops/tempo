@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DateTime } from 'luxon';
 import type { User } from '../shared/types.js';
 import { createBooking } from '../server/booking-service.js';
-import { decideBusiness, listBusinessesForAdmin } from '../server/admin-service.js';
+import { adminDeleteUser, decideBusiness, listBusinessesForAdmin } from '../server/admin-service.js';
 import { isAdminEmail } from '../server/auth.js';
 import { initSchema } from '../server/schema.js';
 import { isVisibleTo, listBusinessRows } from '../server/serializers.js';
@@ -119,4 +119,35 @@ test('the users list searches, filters by role and shows each account in context
   assert.deepEqual(listUsersForAdmin(db, { role: 'owner' }).users.map((u) => u.id), ['owner-1']);
   assert.deepEqual(listUsersForAdmin(db, { q: 'TEST STUDIO' }).users.map((u) => u.id), ['owner-1'], 'finds owners by business name');
   assert.equal(listUsersForAdmin(db, { q: '%' }).total, 0, 'a % in the search is not a wildcard');
+});
+
+test('an admin can delete an account: guarded, erased, logged by name only, and the other side is told', async () => {
+  const { db, book } = setup('approved');
+  await book();
+  const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
+  const del = (id: string, reason: string, confirmEmail: string) => adminDeleteUser(db, admin, id, { reason, confirmEmail });
+
+  await assert.rejects(del('admin-1', 'Testing self', 'admin-1@test.local'), /your own account/);
+  await assert.rejects(del('customer-1', 'Fake bookings', 'someone@else.test'), /does not match/);
+  await assert.rejects(del('customer-1', 'no', 'customer-1@test.local'), /reason/);
+  process.env.ADMIN_EMAILS = 'customer-1@test.local';
+  try {
+    await assert.rejects(del('customer-1', 'Fake bookings', 'customer-1@test.local'), /admin account/);
+  } finally {
+    delete process.env.ADMIN_EMAILS;
+  }
+  assert.equal(n("SELECT COUNT(*) n FROM users WHERE id = 'customer-1'"), 1, 'refused attempts change nothing');
+
+  const result = await del('customer-1', 'Repeated fake bookings', 'CUSTOMER-1@test.local');
+  assert.equal(result.cancelledBookings, 1);
+  assert.equal(n("SELECT COUNT(*) n FROM users WHERE id = 'customer-1'"), 0);
+  assert.equal(n("SELECT COUNT(*) n FROM notifications WHERE user_id = 'owner-1' AND type = 'booking_cancelled'"), 1, 'the business was told');
+  const log = db.prepare("SELECT business_name, reason FROM admin_actions WHERE action = 'delete_account'").all() as { business_name: string; reason: string }[];
+  assert.deepEqual(log.map((l) => ({ ...l })), [{ business_name: 'customer-1', reason: 'Repeated fake bookings' }]);
+  assert.equal(n("SELECT COUNT(*) n FROM email_outbox WHERE to_email = 'customer-1@test.local'"), 0, 'no copy of their email address is kept');
+  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+
+  await del('owner-1', 'Business closed down', 'owner-1@test.local');
+  assert.equal(n('SELECT COUNT(*) n FROM businesses'), 0);
+  assert.equal((db.prepare("SELECT business_name FROM admin_actions WHERE action = 'delete_account' ORDER BY rowid DESC").get() as { business_name: string }).business_name, 'owner-1 (Test Studio)');
 });

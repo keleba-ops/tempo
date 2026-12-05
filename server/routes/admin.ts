@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAdmin } from '../auth.js';
 import { getParam, parseBody } from '../http.js';
-import { adminOverview, decideBusiness, listBusinessesForAdmin, listUsersForAdmin } from '../admin-service.js';
+import { adminDeleteUser, adminOverview, decideBusiness, listBusinessesForAdmin, listUsersForAdmin } from '../admin-service.js';
 import { ApiError } from '../utils.js';
 
 const decisionSchema = z.object({
@@ -35,6 +35,15 @@ export function adminRouter(db: DatabaseSync): Router {
       role: role === 'owner' || role === 'customer' ? role : 'all',
       page: Number.isFinite(page) ? page : 1,
     }));
+  });
+
+  router.post('/users/:id/delete', async (req, res) => {
+    const body = (req.body ?? {}) as { reason?: unknown; confirmEmail?: unknown };
+    const result = await adminDeleteUser(db, req.user!, getParam(req.params.id), {
+      reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : '',
+      confirmEmail: typeof body.confirmEmail === 'string' ? body.confirmEmail.slice(0, 254) : '',
+    });
+    res.json({ deleted: true, ...result });
   });
 
   router.post('/businesses/:id/decision', async (req, res) => {

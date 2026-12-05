@@ -69,7 +69,7 @@ const ACTION_COPY: Record<Action, { title: string; button: string; needsReason: 
   reinstate: { title: 'Bring this business back online?', button: 'Reinstate', needsReason: false, hint: 'It becomes visible and bookable again. The owner gets an email.' },
 };
 
-const ACTION_PAST: Record<string, string> = { approve: 'approved', reject: 'rejected', suspend: 'suspended', reinstate: 'reinstated' };
+const ACTION_PAST: Record<string, string> = { approve: 'approved', reject: 'rejected', suspend: 'suspended', reinstate: 'reinstated', delete_account: 'account deleted' };
 
 export function AdminPage() {
   const { toast } = useToast();

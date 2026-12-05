@@ -598,7 +598,11 @@ deployment:
   page, and it cannot take bookings or new conversations. The owner still sees their dashboard with a status banner.
   Admins get an email for each new or resubmitted business.
 - **Users** (`/admin/users`, `GET /api/admin/users?q=&role=&page=`): every account, newest first, 50 per page; search by
-  name, email, phone or business name; shows role, business and its status, bookings, joined and last sign-in. Read-only.
+  name, email, phone or business name; shows role, business and its status, bookings, joined and last sign-in.
+- **Deleting an account** (`POST /api/admin/users/:id/delete {reason, confirmEmail}`): same erasure as self-deletion
+  (upcoming bookings cancelled with notice, then all data removed). The admin must give a reason and type the account's
+  email. Admins cannot delete themselves (use Settings) or another admin (remove them from `ADMIN_EMAILS` first). The person
+  is emailed the reason; the outbox copy is then deleted, and the decision log keeps only their name and the reason.
 - **Decisions** (`POST /api/admin/businesses/:id/decision`): approve (pending/rejected -> approved), reject (pending ->
   rejected, reason required), suspend (approved -> suspended, reason required; existing appointments are kept),
   reinstate (suspended -> approved). The owner is notified; every decision is logged in `admin_actions`.

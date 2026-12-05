@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, ShieldCheck, Users, X } from 'lucide-react';
+import { Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import type { BusinessStatus } from '../../../shared/types';
-import { get } from '../../lib/api';
+import { get, post } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatDate } from '../../lib/format';
 import { PageLoader } from '../../components/Loading';
 import { EmptyState } from '../../components/EmptyState';
+import { Modal } from '../../components/Modal';
+import { Spinner } from '../../components/Loading';
 
 const ZONE = 'Africa/Gaborone';
 type RoleFilter = 'all' | 'customer' | 'owner';
@@ -34,6 +37,13 @@ const BUSINESS_STATUS: Record<BusinessStatus, string> = {
 
 export function AdminUsers() {
   const { toast } = useToast();
+  const { user: me } = useAuth();
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [reason, setReason] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
   const [role, setRole] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -55,7 +65,32 @@ export function AdminUsers() {
       .then((d) => { if (!cancelled) setData(d); })
       .catch((error) => toast(error instanceof Error ? error.message : 'Could not load accounts.', 'error'));
     return () => { cancelled = true; };
-  }, [role, search, page, toast]);
+  }, [role, search, page, toast, reload]);
+
+  function closeDelete() {
+    if (busy) return;
+    setDeleting(null); setReason(''); setConfirmEmail(''); setDeleteError('');
+  }
+
+  async function runDelete() {
+    if (!deleting) return;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      const r = await post<{ cancelledBookings: number; emailed: boolean }>(`/admin/users/${deleting.id}/delete`, { reason, confirmEmail });
+      toast(
+        `${deleting.name}'s account was deleted.` +
+          (r.cancelledBookings > 0 ? ` ${r.cancelledBookings} upcoming booking${r.cancelledBookings === 1 ? ' was' : 's were'} cancelled with notice.` : '') +
+          (r.emailed ? ' They have been emailed.' : ' The email to them could not be sent.'),
+      );
+      setBusy(false);
+      setDeleting(null); setReason(''); setConfirmEmail('');
+      setReload((n) => n + 1);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete the account.');
+      setBusy(false);
+    }
+  }
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
@@ -99,6 +134,7 @@ export function AdminUsers() {
                 <th>Bookings</th>
                 <th>Joined</th>
                 <th>Last sign-in</th>
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -122,12 +158,55 @@ export function AdminUsers() {
                   <td>{u.bookings}<span className="admin-sub">{u.role === 'owner' ? 'received' : 'made'}</span></td>
                   <td>{formatDate(u.createdAt, ZONE, 'short')}</td>
                   <td>{u.lastSignIn ? formatDate(u.lastSignIn, ZONE, 'short') : 'Never'}</td>
+                  <td className="admin-row-actions">
+                    {!u.isAdmin && u.id !== me?.id && (
+                      <button className="icon-btn icon-btn-danger" onClick={() => setDeleting(u)} aria-label={`Delete ${u.name}'s account`} title="Delete account">
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <Modal open={!!deleting} onClose={closeDelete} title="Delete this account?" eyebrow="This cannot be undone" size="sm">
+        {deleting && (
+          <div className="delete-modal">
+            <p className="admin-delete-who"><strong>{deleting.name}</strong> · {deleting.email}</p>
+            <ul>
+              {deleting.business ? (
+                <>
+                  <li><strong>{deleting.business.name}</strong> disappears from Tempo straight away, with its services and history.</li>
+                  <li>Every upcoming appointment is cancelled and each customer is emailed.</li>
+                </>
+              ) : (
+                <li>Their upcoming appointments are cancelled and each business is told the slot is free.</li>
+              )}
+              <li>Their profile, bookings, favourites and messages are deleted.</li>
+              <li>They are emailed that their account was closed, with your reason.</li>
+              <li>The decision log keeps their name and your reason, not their email.</li>
+            </ul>
+            <label className="field-label">Reason (sent to them)
+              <textarea className="input" rows={3} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Repeated fake bookings after two warnings" />
+            </label>
+            <label className="field-label">Type their email to confirm
+              <input className="input" autoComplete="off" spellCheck={false} value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder={deleting.email} />
+            </label>
+            {deleteError && <p className="gate-error" role="alert">{deleteError}</p>}
+            <div className="delete-modal-actions">
+              <button type="button" className="btn btn-outline" onClick={closeDelete} disabled={busy}>Cancel</button>
+              <button type="button" className="btn btn-danger" onClick={() => void runDelete()}
+                disabled={busy || reason.trim().length < 5 || confirmEmail.trim().toLowerCase() !== deleting.email.toLowerCase()}>
+                {busy ? <Spinner /> : 'Delete permanently'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {data && pages > 1 && (
         <div className="admin-pager">

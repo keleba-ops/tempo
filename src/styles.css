@@ -13367,3 +13367,6 @@ h4 {
   .admin-users-toolbar .search-input-sm { width: 100%; }
   .admin-users th:nth-child(5), .admin-users td:nth-child(5) { display: none; }
 }
+.admin-row-actions { width: 1%; text-align: right; }
+.admin-delete-who { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

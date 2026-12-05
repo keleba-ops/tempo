@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { BusinessStatus, User } from '../shared/types.js';
-import { adminEmails, isAdminEmail } from './auth.js';
+import { deleteAccount } from './account-service.js';
+import { adminEmails, findUserById, isAdminEmail, mapUser } from './auth.js';
 import { deliverEmail } from './email.js';
 import { notifyUser } from './notifications.js';
 import { ApiError, nowIso, uid } from './utils.js';
@@ -245,4 +246,67 @@ export function listUsersForAdmin(db: DatabaseSync, opts: { q?: string; role?: '
       business: r.business_name ? { name: r.business_name, slug: r.business_slug!, status: r.business_status! } : null,
     })),
   };
+}
+
+/**
+ * An admin closes someone else's account for good. Same erasure as self-deletion (upcoming bookings are
+ * cancelled with notice, then everything is removed), plus:
+ *  - guards: not yourself (use Settings), not another admin (take them off ADMIN_EMAILS first), and the
+ *    admin must type the account's email so a mis-click on the wrong row cannot erase anyone;
+ *  - a reason, which the person is emailed and which goes in the decision log;
+ *  - the log keeps only the name (and business name), never the email, so the erasure stays an erasure.
+ */
+export async function adminDeleteUser(
+  db: DatabaseSync,
+  admin: User,
+  userId: string,
+  input: { reason: string; confirmEmail: string },
+): Promise<{ cancelledBookings: number; emailed: boolean }> {
+  const row = findUserById(db, userId);
+  if (!row) throw new ApiError(404, 'That account no longer exists. Refresh the list.');
+  if (row.id === admin.id) throw new ApiError(400, 'To delete your own account, use Settings → Delete your account.');
+  if (isAdminEmail(row.email)) throw new ApiError(409, 'This is an admin account. Remove the email from ADMIN_EMAILS first.');
+  const reason = input.reason.trim();
+  if (reason.length < 5) throw new ApiError(400, 'Please give a short reason. The person will be told it.');
+  if (input.confirmEmail.trim().toLowerCase() !== row.email.toLowerCase()) {
+    throw new ApiError(400, "The email you typed does not match this account's email.");
+  }
+
+  const target = mapUser(row);
+  const business = db.prepare('SELECT name FROM businesses WHERE owner_id = ?').get(row.id) as { name: string } | undefined;
+  const { cancelledBookings } = await deleteAccount(db, target);
+
+  db.prepare(
+    `INSERT INTO admin_actions (id, admin_id, admin_email, business_id, business_name, action, reason, created_at)
+     VALUES (?, ?, ?, NULL, ?, 'delete_account', ?, ?)`,
+  ).run(uid(), admin.id, admin.email, business ? `${target.name} (${business.name})` : target.name, reason, nowIso());
+
+  // Tell them why, then drop the outbox copy: the account is gone and its email address should be too.
+  let emailed = false;
+  try {
+    const result = await deliverEmail(db, {
+      userId: null,
+      to: target.email,
+      subject: 'Your Tempo account has been closed',
+      kind: 'account_closed_by_admin',
+      content: {
+        kicker: 'Account closed',
+        heading: 'Your Tempo account has been closed',
+        intro: `Hello ${target.name}, a Tempo administrator has closed your account${business ? ` and removed ${business.name}` : ''}. Your profile, bookings and messages have been deleted.`,
+        details: [
+          { label: 'Reason', value: reason },
+          {
+            label: 'Upcoming appointments',
+            value: cancelledBookings > 0 ? `${cancelledBookings} cancelled; the other side was told` : 'None',
+          },
+        ],
+        footnote: 'If you think this is a mistake, reply to this email.',
+      },
+    });
+    emailed = result !== 'failed';
+  } catch (error) {
+    console.error('[tempo] Could not send the account-closed email', error instanceof Error ? error.message : 'unknown');
+  }
+  db.prepare("DELETE FROM email_outbox WHERE kind = 'account_closed_by_admin' AND to_email = ? COLLATE NOCASE").run(target.email);
+  return { cancelledBookings, emailed };
 }
