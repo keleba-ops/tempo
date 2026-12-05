@@ -1,6 +1,7 @@
 import { WorkerMailer } from 'worker-mailer';
+import { monitor, runChecks, type MonitorEnv } from './monitor';
 
-interface Env {
+interface Env extends MonitorEnv {
   SMTP_USER: string;
   SMTP_PASS: string;
   MAILER_SECRET: string;
@@ -71,7 +72,26 @@ function safeEqual(a: string, b: string): boolean {
  * Relays Tempo's transactional email through Gmail over HTTPS, because Railway blocks outbound SMTP.
  * Only accepts a shared-secret bearer token, sends from one fixed address, and one recipient per call.
  */
+async function sendMail(env: Env, to: string, subject: string, text: string, html?: string): Promise<void> {
+  await WorkerMailer.send(
+    {
+      host: 'smtp.gmail.com',
+      port: 587,
+      secure: false,
+      startTls: true,
+      credentials: { username: env.SMTP_USER, password: env.SMTP_PASS },
+      authType: 'plain',
+    },
+    { from: { name: 'Tempo', email: env.SMTP_USER }, to: { email: to }, subject, text, ...(html ? { html } : {}) },
+  );
+}
+
 export default {
+  // Uptime monitor (wrangler.toml [triggers]).
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(monitor(env, (to, subject, text) => sendMail(env, to, subject, text)));
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const auth = request.headers.get('authorization') ?? '';
@@ -79,6 +99,14 @@ export default {
 
     const path = new URL(request.url).pathname;
     if (path.startsWith('/backup/')) return storeBackup(request, env, decodeURIComponent(path.slice('/backup/'.length)));
+    // Run the monitor's checks now and show the result (no state change). ?test-alert=1 also sends a test email to ALERT_TO.
+    if (path === '/monitor/check') {
+      const result = await runChecks(env, 0);
+      if (new URL(request.url).searchParams.get('test-alert') === '1') {
+        await sendMail(env, env.ALERT_TO, 'Tempo monitor: test alert', `This is a test. Monitoring is set up and can reach you.\n\nCurrent problems: ${Object.values(result.problems).join(' | ') || 'none'}`);
+      }
+      return Response.json({ problems: result.problems, report: result.report });
+    }
 
     if (Number(request.headers.get('content-length') ?? 0) > 200_000) return new Response('Too large', { status: 413 });
 
@@ -90,17 +118,7 @@ export default {
     if (typeof html !== 'string' || typeof text !== 'string') return new Response('Bad body', { status: 400 });
 
     try {
-      await WorkerMailer.send(
-        {
-          host: 'smtp.gmail.com',
-          port: 587,
-          secure: false,
-          startTls: true,
-          credentials: { username: env.SMTP_USER, password: env.SMTP_PASS },
-          authType: 'plain',
-        },
-        { from: { name: 'Tempo', email: env.SMTP_USER }, to: { email: to }, subject, text, html },
-      );
+      await sendMail(env, to, subject, text, html);
       return Response.json({ ok: true });
     } catch (err) {
       // No recipient or message content in the error returned to the caller.

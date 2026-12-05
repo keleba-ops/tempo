@@ -13,3 +13,9 @@ id = "da720d8d08b94f9c9834ad81c1275500"
 # (BACKUP_SIGNING_KEY). Must match scripts/backup-signing.pub.
 [vars]
 BACKUP_SIGNING_PUBLIC_KEY = "MCowBQYDK2VwAyEA+n7ZyyQKETConC0UU+eRhp0VwntjxkZhZENNsXcQJAc="
+API_URL = "https://tempo-api-production-0850.up.railway.app"
+# ALERT_TO (where monitor alerts go) is a secret so no address sits in this public repo: wrangler secret put ALERT_TO
+
+# Uptime monitor: checks the API, database, emails and both backups every 5 minutes (src/monitor.ts).
+[triggers]
+crons = ["*/5 * * * *"]

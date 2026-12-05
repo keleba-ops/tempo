@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { attachUser } from './auth.js';
 import { db, dbPath } from './db.js';
 import { scheduleBackups } from './backup.js';
+import { statusHandler } from './monitor.js';
 import { sendDueReminders } from './booking-service.js';
 import { ApiError } from './utils.js';
 import { rateLimit, securityHeaders } from './security.js';
@@ -25,9 +26,10 @@ if (!isProd || process.env.SEED_DEMO === 'true') {
   await seedDatabase(db);
 }
 
+const backupDir = path.resolve(process.env.BACKUP_DIR || path.join(path.dirname(dbPath), 'backups'));
 if (isProd || process.env.BACKUP_ENABLED === 'true') {
   scheduleBackups(db, {
-    dir: path.resolve(process.env.BACKUP_DIR || path.join(path.dirname(dbPath), 'backups')),
+    dir: backupDir,
     keep: Number(process.env.BACKUP_KEEP || 14),
   });
 }
@@ -66,6 +68,8 @@ app.use(attachUser(db));
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, app: 'tempo', time: new Date().toISOString() });
 });
+// Private status for the uptime monitor; answers 404 without the monitor's secret.
+app.get('/api/health/status', statusHandler(db, backupDir));
 app.use('/api', authRouter(db));
 app.use('/api/owner', ownerRouter(db));
 app.use('/api', messagesRouter(db));
