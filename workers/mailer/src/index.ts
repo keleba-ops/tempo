@@ -4,6 +4,32 @@ interface Env {
   SMTP_USER: string;
   SMTP_PASS: string;
   MAILER_SECRET: string;
+  BACKUPS: KVNamespace;
+}
+
+const BACKUP_TTL_SECONDS = 30 * 24 * 60 * 60; // KV deletes each copy after 30 days
+const BACKUP_MAX_BYTES = 24 * 1024 * 1024; // KV values are capped at 25 MiB
+const BACKUP_NAME = /^tempo-[0-9TZ-]+\.db\.gz$/;
+
+/**
+ * Off-site backup sink. Write-only on purpose: the shared secret can add a backup but never read one back,
+ * so a leaked secret exposes no data. Restore with your own Cloudflare login:
+ *   npx wrangler kv key list --binding BACKUPS --remote
+ *   npx wrangler kv key get <name> --binding BACKUPS --remote > backup.db.gz
+ */
+async function storeBackup(request: Request, env: Env, name: string): Promise<Response> {
+  if (!BACKUP_NAME.test(name)) return new Response('Bad name', { status: 400 });
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > BACKUP_MAX_BYTES) return new Response('Bad size', { status: 413 });
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const expected = request.headers.get('x-sha256');
+  if (expected && expected !== sha256) return new Response('Checksum mismatch', { status: 422 });
+  await env.BACKUPS.put(name, bytes, {
+    expirationTtl: BACKUP_TTL_SECONDS,
+    metadata: { bytes: bytes.byteLength, sha256, storedAt: new Date().toISOString() },
+  });
+  return Response.json({ ok: true, bytes: bytes.byteLength, sha256 });
 }
 
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -26,6 +52,10 @@ export default {
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const auth = request.headers.get('authorization') ?? '';
     if (!env.MAILER_SECRET || !safeEqual(auth, `Bearer ${env.MAILER_SECRET}`)) return new Response('Unauthorized', { status: 401 });
+
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/backup/')) return storeBackup(request, env, decodeURIComponent(path.slice('/backup/'.length)));
+
     if (Number(request.headers.get('content-length') ?? 0) > 200_000) return new Response('Too large', { status: 413 });
 
     let body: { to?: string; subject?: string; html?: string; text?: string };
