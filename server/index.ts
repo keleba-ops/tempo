@@ -5,7 +5,8 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { ZodError } from 'zod';
 import { attachUser } from './auth.js';
-import { db } from './db.js';
+import { db, dbPath } from './db.js';
+import { scheduleBackups } from './backup.js';
 import { sendDueReminders } from './booking-service.js';
 import { ApiError } from './utils.js';
 import { rateLimit, securityHeaders } from './security.js';
@@ -16,12 +17,24 @@ import { customerRouter } from './routes/customer.js';
 import { ownerRouter } from './routes/owner.js';
 import { messagesRouter } from './routes/messages.js';
 
-await seedDatabase(db);
+const isProd = process.env.NODE_ENV === 'production';
+
+// Sample businesses are for local development. A fresh production database stays empty
+// unless SEED_DEMO=true is set explicitly (e.g. for a sales demo instance).
+if (!isProd || process.env.SEED_DEMO === 'true') {
+  await seedDatabase(db);
+}
+
+if (isProd || process.env.BACKUP_ENABLED === 'true') {
+  scheduleBackups(db, {
+    dir: path.resolve(process.env.BACKUP_DIR || path.join(path.dirname(dbPath), 'backups')),
+    keep: Number(process.env.BACKUP_KEEP || 14),
+  });
+}
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 4200);
-const isProd = process.env.NODE_ENV === 'production';
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Railway sits in front; needed so rate limits see the real client IP
