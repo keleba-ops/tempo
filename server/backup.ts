@@ -69,7 +69,8 @@ export async function uploadOffsite(file: string): Promise<boolean> {
     body,
     signal: AbortSignal.timeout(60_000),
   });
-  if (!res.ok) throw new Error(`upload returned ${res.status}`);
+  // 409 = already stored by an earlier attempt whose success marker was lost: that copy is safe.
+  if (!res.ok && res.status !== 409) throw new Error(`upload returned ${res.status}`);
   fs.writeFileSync(file + UPLOADED, `${new Date().toISOString()} ${sha256}\n`);
   console.log(`[tempo] Off-site backup stored: ${name} (${body.length} bytes gzipped)`);
   return true;
