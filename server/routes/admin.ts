@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAdmin } from '../auth.js';
 import { getParam, parseBody } from '../http.js';
-import { adminOverview, decideBusiness, listBusinessesForAdmin } from '../admin-service.js';
+import { adminOverview, decideBusiness, listBusinessesForAdmin, listUsersForAdmin } from '../admin-service.js';
 import { ApiError } from '../utils.js';
 
 const decisionSchema = z.object({
@@ -24,6 +24,17 @@ export function adminRouter(db: DatabaseSync): Router {
     const status = (getParam(req.query.status as string | string[] | undefined) || 'pending') as (typeof STATUSES)[number];
     if (!STATUSES.includes(status)) throw new ApiError(400, 'Unknown status.');
     res.json({ businesses: listBusinessesForAdmin(db, status) });
+  });
+
+  router.get('/users', (req, res) => {
+    const q = getParam(req.query.q as string | string[] | undefined).slice(0, 100);
+    const role = getParam(req.query.role as string | string[] | undefined);
+    const page = Number(getParam(req.query.page as string | string[] | undefined) || 1);
+    res.json(listUsersForAdmin(db, {
+      q,
+      role: role === 'owner' || role === 'customer' ? role : 'all',
+      page: Number.isFinite(page) ? page : 1,
+    }));
   });
 
   router.post('/businesses/:id/decision', async (req, res) => {

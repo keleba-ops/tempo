@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { BusinessStatus, User } from '../shared/types.js';
-import { adminEmails } from './auth.js';
+import { adminEmails, isAdminEmail } from './auth.js';
 import { deliverEmail } from './email.js';
 import { notifyUser } from './notifications.js';
 import { ApiError, nowIso, uid } from './utils.js';
@@ -186,4 +186,63 @@ export function notifyAdminsOfReview(db: DatabaseSync, businessName: string, why
       },
     }).catch(() => undefined);
   }
+}
+
+export const USERS_PAGE_SIZE = 50;
+
+/** All accounts for the admin users list: search by name, email or phone; filter by role. Newest first, 50 per page. */
+export function listUsersForAdmin(db: DatabaseSync, opts: { q?: string; role?: 'owner' | 'customer' | 'all'; page?: number }) {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  const q = (opts.q ?? '').trim().toLowerCase();
+  if (q) {
+    // LIKE wildcards in the search text are matched literally.
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    where.push("(lower(u.name) LIKE ? ESCAPE '\\' OR lower(u.email) LIKE ? ESCAPE '\\' OR u.phone LIKE ? ESCAPE '\\' OR lower(b.name) LIKE ? ESCAPE '\\')");
+    args.push(like, like, like, like);
+  }
+  if (opts.role === 'owner' || opts.role === 'customer') {
+    where.push('u.role = ?');
+    args.push(opts.role);
+  }
+  const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+
+  const total = (db.prepare(`SELECT COUNT(*) n FROM users u LEFT JOIN businesses b ON b.owner_id = u.id ${filter}`).get(...args) as { n: number }).n;
+  const rows = db
+    .prepare(
+      `SELECT u.id, u.name, u.email, u.role, u.phone, u.city, u.created_at,
+         b.name AS business_name, b.slug AS business_slug, b.status AS business_status,
+         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_sign_in,
+         (SELECT COUNT(*) FROM bookings bk WHERE bk.customer_id = u.id) AS bookings_made,
+         (SELECT COUNT(*) FROM bookings bk WHERE bk.business_id = b.id) AS bookings_received
+       FROM users u LEFT JOIN businesses b ON b.owner_id = u.id
+       ${filter}
+       ORDER BY u.created_at DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .all(...args, USERS_PAGE_SIZE, (page - 1) * USERS_PAGE_SIZE) as {
+    id: string; name: string; email: string; role: 'owner' | 'customer'; phone: string; city: string; created_at: string;
+    business_name: string | null; business_slug: string | null; business_status: BusinessStatus | null;
+    last_sign_in: string | null; bookings_made: number; bookings_received: number | null;
+  }[];
+
+  return {
+    total,
+    page,
+    pageSize: USERS_PAGE_SIZE,
+    users: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      role: r.role,
+      phone: r.phone,
+      city: r.city,
+      createdAt: r.created_at,
+      lastSignIn: r.last_sign_in,
+      isAdmin: isAdminEmail(r.email),
+      bookings: r.role === 'owner' ? (r.bookings_received ?? 0) : r.bookings_made,
+      business: r.business_name ? { name: r.business_name, slug: r.business_slug!, status: r.business_status! } : null,
+    })),
+  };
 }

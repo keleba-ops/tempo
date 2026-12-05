@@ -105,3 +105,18 @@ test('admin rights come only from ADMIN_EMAILS', () => {
   assert.equal(isAdminEmail('boss@example.com'), false);
   process.env.ADMIN_EMAILS = before;
 });
+
+test('the users list searches, filters by role and shows each account in context', async () => {
+  const { db, book } = setup('approved');
+  await book();
+  const { listUsersForAdmin } = await import('../server/admin-service.js');
+  const all = listUsersForAdmin(db, {});
+  assert.equal(all.total, 3);
+  const ownerRow = all.users.find((u) => u.id === 'owner-1')!;
+  assert.deepEqual(ownerRow.business, { name: 'Test Studio', slug: 'test-studio', status: 'approved' });
+  assert.equal(ownerRow.bookings, 1, 'an owner counts bookings received');
+  assert.equal(all.users.find((u) => u.id === 'customer-1')!.bookings, 1, 'a customer counts bookings made');
+  assert.deepEqual(listUsersForAdmin(db, { role: 'owner' }).users.map((u) => u.id), ['owner-1']);
+  assert.deepEqual(listUsersForAdmin(db, { q: 'TEST STUDIO' }).users.map((u) => u.id), ['owner-1'], 'finds owners by business name');
+  assert.equal(listUsersForAdmin(db, { q: '%' }).total, 0, 'a % in the search is not a wildcard');
+});

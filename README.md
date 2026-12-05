@@ -597,6 +597,8 @@ deployment:
 - **Vetting:** a business created at sign-up starts as `pending`: hidden from Explore, search, favourites and its public
   page, and it cannot take bookings or new conversations. The owner still sees their dashboard with a status banner.
   Admins get an email for each new or resubmitted business.
+- **Users** (`/admin/users`, `GET /api/admin/users?q=&role=&page=`): every account, newest first, 50 per page; search by
+  name, email, phone or business name; shows role, business and its status, bookings, joined and last sign-in. Read-only.
 - **Decisions** (`POST /api/admin/businesses/:id/decision`): approve (pending/rejected -> approved), reject (pending ->
   rejected, reason required), suspend (approved -> suspended, reason required; existing appointments are kept),
   reinstate (suspended -> approved). The owner is notified; every decision is logged in `admin_actions`.

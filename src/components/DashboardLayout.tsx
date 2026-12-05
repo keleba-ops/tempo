@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -48,6 +49,7 @@ const ownerNav = [
 
 const adminNav = [
   { to: '/admin', label: 'Businesses', icon: ShieldCheck, end: true },
+  { to: '/admin/users', label: 'Users', icon: Users, end: false },
 ];
 
 type Variant = 'customer' | 'owner' | 'admin';

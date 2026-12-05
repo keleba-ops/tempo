@@ -29,6 +29,7 @@ import { OwnerServices } from './pages/owner/OwnerServices';
 import { OwnerAvailability } from './pages/owner/OwnerAvailability';
 import { OwnerSettings } from './pages/owner/OwnerSettings';
 import { AdminPage } from './pages/admin/AdminPage';
+import { AdminUsers } from './pages/admin/AdminUsers';
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -137,6 +138,7 @@ export default function App() {
         <Route element={<RequireAdmin />}>
           <Route element={<DashboardLayout variant="admin" />}>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
           </Route>
         </Route>
 

@@ -13347,3 +13347,23 @@ h4 {
   .admin-actions { justify-content: stretch; }
   .admin-actions .btn { flex: 1 1 auto; }
 }
+
+/* ---- Admin users list ---- */
+.admin-users-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.admin-users-toolbar .segmented-tabs { margin-bottom: 0; }
+.admin-users { padding: 0; overflow-x: auto; }
+.admin-users table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.admin-users th { text-align: left; font-size: 9.5px; font-weight: 600; color: var(--muted-2); text-transform: uppercase; letter-spacing: 0.06em; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.admin-users td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.admin-users tr:last-child td { border-bottom: 0; }
+.admin-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
+.admin-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 600; background: var(--sage-soft); color: #51654b; vertical-align: 1px; }
+.admin-status-text-pending { color: #8d6827; }
+.admin-status-text-approved { color: #51654b; }
+.admin-status-text-rejected,
+.admin-status-text-suspended { color: #974b52; }
+.admin-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 18px 0; font-size: 12px; color: var(--muted); }
+@media (max-width: 720px) {
+  .admin-users-toolbar .search-input-sm { width: 100%; }
+  .admin-users th:nth-child(5), .admin-users td:nth-child(5) { display: none; }
+}
