@@ -76,8 +76,9 @@ export function TermsPage() {
 
       <h2>9. Closing your account</h2>
       <p>
-        You can stop using {LEGAL.product} at any time. To close your account and have your data deleted, email {mail}
-        from the address on your account.
+        You can stop using {LEGAL.product} at any time. To close your account and delete your data, use Settings → Delete
+        your account, or email {mail} from the address on your account. Any upcoming appointments are cancelled and the
+        other side is told.
       </p>
 
       <h2>10. Changes and governing law</h2>

@@ -13290,3 +13290,16 @@ h4 {
 .gate-legal { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: center; }
 .gate-legal a { color: var(--ink-soft); text-decoration: underline; }
 @media (max-width: 640px) { .legal-page { padding: 44px 0 64px; } .legal-body h2 { font-size: 23px; } }
+
+/* Delete account */
+.delete-card { display: grid; gap: 10px; }
+.delete-card h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--rose); }
+.delete-card p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.btn-danger-outline { background: transparent; border: 1px solid var(--rose); color: var(--rose); }
+.btn-danger-outline:hover { background: var(--rose-soft); }
+.delete-modal { display: grid; gap: 14px; }
+.delete-modal ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.delete-modal ul a { color: var(--accent-dark); text-decoration: underline; }
+.delete-modal .pin-input { width: 100%; box-sizing: border-box; }
+.delete-modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.delete-modal .field-label { display: grid; gap: 6px; grid-template-columns: 1fr; }

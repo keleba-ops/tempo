@@ -20,6 +20,7 @@ interface AuthContextValue {
   verifyRecover: (input: { email: string; code: string; pin: string }) => Promise<User>;
   changePin: (currentPin: string, newPin: string) => Promise<User>;
   logout: () => Promise<void>;
+  deleteAccount: (pin: string) => Promise<{ cancelledBookings: number }>;
   refresh: () => Promise<User | null>;
   updateUser: (patch: Partial<User>) => void;
 }
@@ -93,13 +94,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const deleteAccount = useCallback(async (pin: string) => {
+    const data = await post<{ deleted: true; cancelledBookings: number }>('/me/delete', { pin, confirm: 'DELETE' });
+    setUser(null);
+    return { cancelledBookings: data.cancelledBookings };
+  }, []);
+
   const updateUser = useCallback((next: Partial<User>) => {
     setUser((current) => (current ? { ...current, ...next } : current));
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, refresh, updateUser }),
-    [user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, refresh, updateUser],
+    () => ({ user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser }),
+    [user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -63,7 +63,7 @@ export function PrivacyPage() {
 
       <h2>6. How long we keep it</h2>
       <ul>
-        <li>Your account, bookings and messages: for as long as your account is open. When you ask us to delete your account we remove it, except anything we must keep by law.</li>
+        <li>Your account, bookings and messages: for as long as your account is open. You can delete your account yourself at any time under Settings → Delete your account (or ask us to); everything is removed straight away, except anything we must keep by law.</li>
         <li>Email verification codes: expire after 10 minutes. Sign-in sessions: 30 days, or until you sign out.</li>
         <li>Backups: daily copies of the database are kept for 14 days and then overwritten, so deleted data disappears from backups within that time.</li>
       </ul>
@@ -80,7 +80,7 @@ export function PrivacyPage() {
       <ul>
         <li>give you a copy of the personal data we hold about you;</li>
         <li>correct data that is wrong (you can also edit most of it yourself in your settings);</li>
-        <li>delete your data, or restrict how we use it;</li>
+        <li>delete your data (you can do this yourself in Settings), or restrict how we use it;</li>
         <li>give you your data in a portable format;</li>
         <li>stop processing you object to, and withdraw any consent you gave.</li>
       </ul>

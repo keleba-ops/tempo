@@ -9,6 +9,7 @@ import { Spinner } from '../../components/Loading';
 import { GoogleMap } from '../../components/GoogleMap';
 
 import { ChangePinCard } from '../../components/ChangePinCard';
+import { DeleteAccountCard } from '../../components/DeleteAccountCard';
 export function AccountSettings() {
   const { user, updateUser } = useAuth();
   const { toast } = useToast();
@@ -245,6 +246,7 @@ export function AccountSettings() {
             <p>Your session is protected by an HTTP-only cookie and lasts up to 30 days. Sign out on shared devices.</p>
           </div>
           <ChangePinCard />
+          <DeleteAccountCard />
           <div className="settings-support">
             <span>Need a hand?</span>
             <a href="mailto:hello@tempo.local">hello@tempo.local</a>

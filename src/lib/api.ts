@@ -57,7 +57,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 
   if (API_BASE) {
     if (data && typeof data === 'object' && 'token' in data && typeof data.token === 'string') setToken(data.token);
-    if (path === '/auth/logout') setToken(null);
+    if (path === '/auth/logout' || path === '/me/delete') setToken(null);
   }
 
   if (!response.ok) {

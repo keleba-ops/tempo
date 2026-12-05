@@ -423,6 +423,7 @@ export async function cancelBooking(
   bookingId: string,
   reason: string,
   isOwner: boolean,
+  opts: { skipPolicy?: boolean; skipSlotAlerts?: boolean } = {},
 ): Promise<void> {
   const row = getBookingRow(db, bookingId);
   if (!row) throw new ApiError(404, 'Booking not found.');
@@ -431,7 +432,7 @@ export async function cancelBooking(
   }
   if (!isOwner) {
     if (row.customer_id !== actor.id) throw new ApiError(403, 'You cannot change this booking.');
-    assertCustomerPolicy(row);
+    if (!opts.skipPolicy) assertCustomerPolicy(row);
   }
 
   const cleanReason = reason.trim().slice(0, 300);
@@ -501,7 +502,7 @@ export async function cancelBooking(
     }).catch(() => {});
   }
 
-  await sendFreedSlotAlerts(db, row, actor.id);
+  if (!opts.skipSlotAlerts) await sendFreedSlotAlerts(db, row, actor.id);
 }
 
 function getOwnerId(db: DatabaseSync, businessId: string): string | null {

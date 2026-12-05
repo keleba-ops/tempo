@@ -23,6 +23,7 @@ import { TIMEZONES } from '../../lib/timezones';
 import { money } from '../../lib/format';
 import { asset } from '../../lib/asset';
 import { ChangePinCard } from '../../components/ChangePinCard';
+import { DeleteAccountCard } from '../../components/DeleteAccountCard';
 
 const COVER_OPTIONS = [
   { src: '/images/barber.jpg', label: 'Barbershop' },
@@ -401,6 +402,7 @@ export function OwnerSettings() {
             <Link to="/owner/availability" className="btn btn-sm btn-outline btn-block">Manage availability</Link>
           </div>
           <ChangePinCard />
+          <DeleteAccountCard />
         </aside>
       </form>
     </div>

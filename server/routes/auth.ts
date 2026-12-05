@@ -21,6 +21,7 @@ import { deliverEmail } from '../email.js';
 import crypto from 'node:crypto';
 import { createFailureGuard, rateLimit } from '../security.js';
 import { generateCode, hashCode, hashPin, isWeakPin, verifyPin } from '../pin.js';
+import { deleteAccount } from '../account-service.js';
 
 // Burns the same time as a real check so unknown emails can't be told apart by response speed.
 const DUMMY_HASH = hashPin('000000');
@@ -68,6 +69,7 @@ const loginSchema = z.object({
 });
 
 const changePinSchema = z.object({ currentPin: pinField, newPin: pinField });
+const deleteAccountSchema = z.object({ pin: pinField, confirm: z.literal('DELETE', { message: 'Type DELETE to confirm.' }) });
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Please enter your name.').max(80).optional(),
@@ -360,6 +362,27 @@ export function authRouter(db: DatabaseSync): Router {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPin(input.newPin), row.id);
     destroyOtherSessions(db, row.id, req.sessionToken); // other devices are signed out
     res.json({ user: mapUser(findUserById(db, row.id)!) });
+  });
+
+  // Permanent account deletion. Requires the PIN again (a stolen session alone cannot erase an account)
+  // and the word DELETE, and shares the change-PIN failure guard so it cannot be used to guess PINs.
+  router.post('/me/delete', requireAuth, async (req, res) => {
+    const input = parseBody(deleteAccountSchema, req.body);
+    const row = findUserById(db, req.user!.id)!;
+    const key = `chpin|${row.id}`;
+    const wait = loginFailures.blockedFor(key);
+    if (wait > 0) {
+      res.setHeader('Retry-After', String(wait));
+      throw new ApiError(429, 'Too many attempts. Please wait a few minutes and try again.');
+    }
+    if (!verifyPin(input.pin, row.password_hash)) {
+      loginFailures.fail(key);
+      throw new ApiError(400, 'That PIN is not correct.');
+    }
+    loginFailures.clear(key);
+    const summary = await deleteAccount(db, req.user!);
+    clearSessionCookie(res);
+    res.json({ deleted: true, ...summary });
   });
 
   router.patch('/me/preferences', requireAuth, (req, res) => {

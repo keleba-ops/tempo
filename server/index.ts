@@ -57,7 +57,7 @@ if (corsOrigin) {
 app.use(express.json({ limit: '100kb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, max: 300, message: 'Too many requests. Please slow down and try again shortly.' }));
 app.use(
-  ['/api/auth/login', '/api/auth/register', '/api/auth/recover', '/api/auth/change-pin'],
+  ['/api/auth/login', '/api/auth/register', '/api/auth/recover', '/api/auth/change-pin', '/api/me/delete'],
   rateLimit({ windowMs: 15 * 60_000, max: 40, message: 'Too many attempts. Please wait a few minutes and try again.' }),
 );
 app.use(cookieParser());
