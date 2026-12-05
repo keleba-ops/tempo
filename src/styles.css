@@ -13268,3 +13268,25 @@ h4 {
 .pin-card h3 { display: flex; align-items: center; gap: 6px; margin: 0; }
 .pin-card .pin-input { width: 100%; box-sizing: border-box; }
 .gate-link:disabled { opacity: 0.55; cursor: default; text-decoration: none; }
+
+/* Legal pages (privacy notice, terms of use) */
+.legal-page { background: var(--bg-warm); padding: 72px 0 96px; }
+.legal-inner { max-width: 760px; }
+.legal-head { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 36px; }
+.legal-head h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(38px, 6vw, 58px); line-height: 1.02; letter-spacing: -0.02em; margin: 10px 0 18px; color: var(--ink); }
+.legal-head h1 em { color: var(--accent); }
+.legal-intro { font-size: 18px; line-height: 1.6; color: var(--ink-soft); margin: 0 0 14px; }
+.legal-meta { font-size: 14px; color: var(--muted); margin: 0 0 18px; }
+.legal-meta a, .legal-body a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
+.legal-switch { display: flex; gap: 8px; flex-wrap: wrap; }
+.legal-switch a { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 14px; color: var(--ink-soft); text-decoration: none; }
+.legal-switch a[aria-current='page'] { background: var(--forest); border-color: var(--forest); color: var(--white); }
+.legal-body { font-size: 16px; line-height: 1.7; color: var(--ink-soft); }
+.legal-body h2 { font-family: var(--serif); font-weight: 400; font-size: 27px; color: var(--ink); margin: 40px 0 10px; }
+.legal-body h2:first-child { margin-top: 0; }
+.legal-body p { margin: 0 0 14px; }
+.legal-body ul { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; }
+.legal-body strong { color: var(--ink); font-weight: 600; }
+.gate-legal { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: center; }
+.gate-legal a { color: var(--ink-soft); text-decoration: underline; }
+@media (max-width: 640px) { .legal-page { padding: 44px 0 64px; } .legal-body h2 { font-size: 23px; } }

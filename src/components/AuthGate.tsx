@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Modal } from './Modal';
 import { Logo } from './Logo';
 import { Spinner } from './Loading';
@@ -49,6 +49,8 @@ export function AuthGate() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
+  // Legal pages must stay readable before sign-up, so the gate never covers them.
+  if (pathname === '/privacy' || pathname === '/terms') return null;
   if (loading || user) return null;
 
   function switchMode(next: Mode) {
@@ -198,6 +200,12 @@ export function AuthGate() {
           </>
         )}
 
+        {mode === 'register' && step === 'details' && (
+          <p className="gate-legal">
+            By creating an account you agree to the <Link to="/terms">Terms of use</Link> and confirm you have read the{' '}
+            <Link to="/privacy">Privacy notice</Link>.
+          </p>
+        )}
         {error && <p className="gate-error" role="alert">{error}</p>}
         <button type="submit" className="btn btn-accent btn-block btn-lg" disabled={submitting}>
           {submitting ? <Spinner /> : button}

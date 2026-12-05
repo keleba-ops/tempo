@@ -10,6 +10,8 @@ import { Explore } from './pages/Explore';
 import { BusinessProfile } from './pages/BusinessProfile';
 import { NotFound } from './pages/NotFound';
 import { GetApp } from './pages/GetApp';
+import { PrivacyPage } from './pages/legal/PrivacyPage';
+import { TermsPage } from './pages/legal/TermsPage';
 import { InstallPrompt } from './components/InstallPrompt';
 import { AuthGate } from './components/AuthGate';
 import { WelcomeWizard } from './components/WelcomeWizard';
@@ -92,6 +94,8 @@ export default function App() {
           <Route path="/explore" element={<Explore />} />
           <Route path="/b/:slug" element={<BusinessProfile />} />
           <Route path="/get-app" element={<GetApp />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
 

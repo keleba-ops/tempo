@@ -42,8 +42,8 @@ export function Footer() {
           <BuiltBy tone="inverse" />
         </div>
         <div>
-          <a href="#top">Privacy</a>
-          <a href="#top">Terms</a>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/terms">Terms</Link>
           <a href="#top">
             Back to top <ArrowUpRight size={13} />
           </a>
