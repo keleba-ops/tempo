@@ -5,6 +5,7 @@ interface Env {
   SMTP_PASS: string;
   MAILER_SECRET: string;
   BACKUPS: KVNamespace;
+  BACKUP_SIGNING_PUBLIC_KEY: string; // base64 SPKI DER, not secret (wrangler.toml [vars])
 }
 
 const BACKUP_TTL_SECONDS = 30 * 24 * 60 * 60; // KV deletes each copy after 30 days
@@ -17,6 +18,20 @@ const BACKUP_NAME = /^tempo-[0-9TZ-]+\.db\.gz$/;
  *   npx wrangler kv key list --binding BACKUPS --remote
  *   npx wrangler kv key get <name> --binding BACKUPS --remote > backup.db.gz
  */
+function fromBase64(value: string): Uint8Array {
+  return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+}
+
+async function validSignature(env: Env, message: string, signature: string): Promise<boolean> {
+  if (!env.BACKUP_SIGNING_PUBLIC_KEY || !signature || signature.length > 200) return false;
+  try {
+    const key = await crypto.subtle.importKey('spki', fromBase64(env.BACKUP_SIGNING_PUBLIC_KEY), { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, fromBase64(signature), new TextEncoder().encode(message));
+  } catch {
+    return false;
+  }
+}
+
 async function storeBackup(request: Request, env: Env, name: string): Promise<Response> {
   if (!BACKUP_NAME.test(name)) return new Response('Bad name', { status: 400 });
   const bytes = await request.arrayBuffer();
@@ -26,13 +41,17 @@ async function storeBackup(request: Request, env: Env, name: string): Promise<Re
   const expected = request.headers.get('x-sha256');
   if (!expected) return new Response('Checksum required', { status: 400 });
   if (expected !== sha256) return new Response('Checksum mismatch', { status: 422 });
+  // Only the Tempo server holds the Ed25519 private key, so only its uploads carry a valid signature.
+  // This is what stops a holder of the shared secret from planting a forged backup.
+  const signature = request.headers.get('x-signature') ?? '';
+  if (!(await validSignature(env, `${name}\n${sha256}`, signature))) return new Response('Bad signature', { status: 403 });
   // Content-addressed key: the Worker appends the hash it computed itself. Different bytes always land
   // under a different key, so no write (racing or not) can replace an existing backup; re-sending the
   // same bytes rewrites identical content. At restore, sha256 of the file must equal the key's suffix.
   const key = `${name}@${sha256}`;
   await env.BACKUPS.put(key, bytes, {
     expirationTtl: BACKUP_TTL_SECONDS,
-    metadata: { bytes: bytes.byteLength, sha256, storedAt: new Date().toISOString() },
+    metadata: { bytes: bytes.byteLength, sha256, signature, storedAt: new Date().toISOString() },
   });
   return Response.json({ ok: true, key, bytes: bytes.byteLength, sha256 });
 }

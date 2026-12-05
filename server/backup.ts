@@ -49,6 +49,25 @@ function latestBackupAge(dir: string): number {
 }
 
 /**
+ * Ed25519 signature over "<name>\n<sha256>". The private key (BACKUP_SIGNING_KEY: base64 PKCS#8 DER) exists only
+ * in Railway; the public key is in the repo (scripts/backup-signing.pub) and in the Worker, which refuses
+ * unsigned or wrongly signed uploads. So even the relay's shared secret cannot get a forged backup stored.
+ */
+export function backupSigningMessage(name: string, sha256: string): Buffer {
+  return Buffer.from(`${name}\n${sha256}`, 'utf8');
+}
+
+function signBackup(name: string, sha256: string): string | null {
+  const raw = process.env.BACKUP_SIGNING_KEY;
+  if (!raw) {
+    console.warn('[tempo] BACKUP_SIGNING_KEY not set: off-site upload will be refused by the Worker.');
+    return null;
+  }
+  const key = crypto.createPrivateKey({ key: Buffer.from(raw, 'base64'), format: 'der', type: 'pkcs8' });
+  return crypto.sign(null, backupSigningMessage(name, sha256), key).toString('base64');
+}
+
+/**
  * Off-site copy: gzip the snapshot and send it to the Cloudflare Worker, which stores it in Workers KV
  * for 30 days. The Worker checks the SHA-256 we send, so a truncated upload is rejected, not stored.
  * Uses the mail relay's URL and shared secret (BACKUP_UPLOAD_URL overrides the URL).
@@ -63,9 +82,15 @@ export async function uploadOffsite(file: string): Promise<boolean> {
   const body = zlib.gzipSync(fs.readFileSync(file), { level: 9 });
   const sha256 = crypto.createHash('sha256').update(body).digest('hex');
   const name = `${path.basename(file)}.gz`;
+  const signature = signBackup(name, sha256);
   const res = await fetch(new URL(encodeURIComponent(name), base), {
     method: 'POST',
-    headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/gzip', 'x-sha256': sha256 },
+    headers: {
+      authorization: `Bearer ${secret}`,
+      'content-type': 'application/gzip',
+      'x-sha256': sha256,
+      ...(signature ? { 'x-signature': signature } : {}),
+    },
     body,
     signal: AbortSignal.timeout(60_000),
   });

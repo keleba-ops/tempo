@@ -594,7 +594,10 @@ deployment:
 - **Daily snapshot** (production): `VACUUM INTO` copy in `/data/backups` on the Railway volume, newest 14 kept.
 - **Off-site copy**: each snapshot is gzipped and sent to the `tempo-mailer` Cloudflare Worker, which stores it in
   Workers KV namespace `tempo-backups` for 30 days under `<snapshot>.db.gz@<sha256>`. The Worker route is write-only
-  (the shared secret cannot read backups) and content-addressed (nothing can be overwritten).
+  (the shared secret cannot read backups) and content-addressed (nothing can be overwritten). Every upload must carry an Ed25519 signature from the
+  server's private key `BACKUP_SIGNING_KEY` (Railway only); the Worker checks it against the public key in
+  `scripts/backup-signing.pub`, so forged backups are refused. If the private key is lost, generate a new pair and
+  update both places; existing backups still verify with the old public key (keep it in git history).
 - Logs to watch: `Off-site backup stored` (good) / `Off-site backup FAILED` (retried on next start or next daily run).
 
 **Restore from the off-site copy** (needs the Cloudflare login that owns the Worker):
@@ -603,8 +606,9 @@ deployment:
 cd workers/mailer
 npx wrangler kv key list --binding BACKUPS --remote          # pick a name
 npx wrangler kv key get <name> --binding BACKUPS --remote > backup.db.gz
-sha256sum backup.db.gz                                         # must equal the part of <name> after '@'
-gunzip backup.db.gz                                            # -> backup.db (a normal SQLite file)
+cd ../..
+npx tsx scripts/verify-backup.ts workers/mailer/backup.db.gz '<name>' '<metadata.signature>'   # must say OK to restore
+gunzip workers/mailer/backup.db.gz                             # -> backup.db (a normal SQLite file)
 ```
 
 Then stop the API, replace `/data/trial.db` with it (e.g. via `railway ssh`), delete any `trial.db-wal` / `trial.db-shm`

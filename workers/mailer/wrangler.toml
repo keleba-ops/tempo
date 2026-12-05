@@ -8,3 +8,8 @@ compatibility_flags = ["nodejs_compat"]
 [[kv_namespaces]]
 binding = "BACKUPS"
 id = "da720d8d08b94f9c9834ad81c1275500"
+
+# Public half of Tempo's backup-signing key (not secret). The private half exists only in Railway
+# (BACKUP_SIGNING_KEY). Must match scripts/backup-signing.pub.
+[vars]
+BACKUP_SIGNING_PUBLIC_KEY = "MCowBQYDK2VwAyEA+n7ZyyQKETConC0UU+eRhp0VwntjxkZhZENNsXcQJAc="
