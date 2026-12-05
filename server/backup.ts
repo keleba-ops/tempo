@@ -69,8 +69,9 @@ export async function uploadOffsite(file: string): Promise<boolean> {
     body,
     signal: AbortSignal.timeout(60_000),
   });
-  // 409 = already stored by an earlier attempt whose success marker was lost: that copy is safe.
-  if (!res.ok && res.status !== 409) throw new Error(`upload returned ${res.status}`);
+  if (!res.ok) throw new Error(`upload returned ${res.status}`);
+  const stored = (await res.json()) as { key?: string; sha256?: string };
+  if (stored.sha256 !== sha256) throw new Error('off-site copy checksum does not match the local snapshot');
   fs.writeFileSync(file + UPLOADED, `${new Date().toISOString()} ${sha256}\n`);
   console.log(`[tempo] Off-site backup stored: ${name} (${body.length} bytes gzipped)`);
   return true;

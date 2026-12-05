@@ -23,17 +23,18 @@ async function storeBackup(request: Request, env: Env, name: string): Promise<Re
   if (bytes.byteLength === 0 || bytes.byteLength > BACKUP_MAX_BYTES) return new Response('Bad size', { status: 413 });
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  // Checksum is mandatory, and the store is append-only: an existing backup can never be replaced,
-  // so a leaked secret cannot overwrite good copies with bad ones.
   const expected = request.headers.get('x-sha256');
   if (!expected) return new Response('Checksum required', { status: 400 });
   if (expected !== sha256) return new Response('Checksum mismatch', { status: 422 });
-  if ((await env.BACKUPS.get(name, 'stream')) !== null) return new Response('Already stored', { status: 409 });
-  await env.BACKUPS.put(name, bytes, {
+  // Content-addressed key: the Worker appends the hash it computed itself. Different bytes always land
+  // under a different key, so no write (racing or not) can replace an existing backup; re-sending the
+  // same bytes rewrites identical content. At restore, sha256 of the file must equal the key's suffix.
+  const key = `${name}@${sha256}`;
+  await env.BACKUPS.put(key, bytes, {
     expirationTtl: BACKUP_TTL_SECONDS,
     metadata: { bytes: bytes.byteLength, sha256, storedAt: new Date().toISOString() },
   });
-  return Response.json({ ok: true, bytes: bytes.byteLength, sha256 });
+  return Response.json({ ok: true, key, bytes: bytes.byteLength, sha256 });
 }
 
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
