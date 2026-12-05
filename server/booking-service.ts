@@ -18,6 +18,7 @@ export const CANCELLATION_POLICY_HOURS = 12;
 
 interface ServiceWithBusiness extends ServiceRow {
   house_call: number;
+  business_status: string;
   business_id: string;
   business_name: string;
   business_slug: string;
@@ -32,7 +33,7 @@ function loadService(db: DatabaseSync, serviceId: string): ServiceWithBusiness {
     .prepare(
       `SELECT s.id, s.name, s.duration_minutes, s.buffer_minutes, s.price_cents, s.is_active, s.house_call,
         b.id AS business_id, b.name AS business_name, b.slug AS business_slug,
-        b.timezone AS business_timezone, b.approval_required AS business_approval_required,
+        b.timezone AS business_timezone, b.approval_required AS business_approval_required, b.status AS business_status,
         u.id AS owner_id, u.name AS owner_name
        FROM services s
        JOIN businesses b ON b.id = s.business_id
@@ -42,6 +43,7 @@ function loadService(db: DatabaseSync, serviceId: string): ServiceWithBusiness {
     .get(serviceId) as ServiceWithBusiness | undefined;
   if (!row) throw new ApiError(404, 'That service could not be found.');
   if (!row.is_active) throw new ApiError(400, 'That service is not currently available.');
+  if (row.business_status !== 'approved') throw new ApiError(400, 'This business is not taking bookings right now.');
   return row;
 }
 

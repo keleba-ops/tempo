@@ -9,6 +9,7 @@ import {
   getBusinessRowById,
   getBusinessRowBySlug,
   getServices,
+  isVisibleTo,
   listBusinessRows,
   mapBusinessSummary,
 } from '../serializers.js';
@@ -59,7 +60,7 @@ export function publicRouter(db: DatabaseSync): Router {
 
   router.get('/businesses/:slug', (req, res) => {
     const row = getBusinessRowBySlug(db, getParam(req.params.slug), req.user?.id || null);
-    if (!row) throw new ApiError(404, 'That business could not be found.');
+    if (!row || !isVisibleTo(row, req.user)) throw new ApiError(404, 'That business could not be found.');
     res.json({ business: buildBusinessDetail(db, row, req.user || null) });
   });
 
@@ -72,7 +73,7 @@ export function publicRouter(db: DatabaseSync): Router {
     if (!serviceId) throw new ApiError(400, 'Please choose a service first.');
 
     const businessRow = getBusinessRowBySlug(db, getParam(req.params.slug));
-    if (!businessRow) throw new ApiError(404, 'That business could not be found.');
+    if (!businessRow || !isVisibleTo(businessRow, req.user)) throw new ApiError(404, 'That business could not be found.');
     const service = db
       .prepare('SELECT id, name, duration_minutes, buffer_minutes, price_cents, is_active FROM services WHERE id = ? AND business_id = ?')
       .get(serviceId, businessRow.id) as
@@ -112,7 +113,7 @@ export function publicRouter(db: DatabaseSync): Router {
     const serviceId = getParam(req.query.serviceId as string | string[] | undefined);
     if (!serviceId) throw new ApiError(400, 'Please choose a service first.');
     const businessRow = getBusinessRowBySlug(db, getParam(req.params.slug));
-    if (!businessRow) throw new ApiError(404, 'That business could not be found.');
+    if (!businessRow || !isVisibleTo(businessRow, req.user)) throw new ApiError(404, 'That business could not be found.');
     const service = db
       .prepare('SELECT id, name, duration_minutes, buffer_minutes, price_cents, is_active FROM services WHERE id = ? AND business_id = ?')
       .get(serviceId, businessRow.id) as
@@ -141,7 +142,7 @@ export function publicRouter(db: DatabaseSync): Router {
 
   router.post('/businesses/:id/favorite', requireCustomer, (req, res) => {
     const business = getBusinessRowById(db, getParam(req.params.id));
-    if (!business) throw new ApiError(404, 'That business could not be found.');
+    if (!business || business.status !== 'approved') throw new ApiError(404, 'That business could not be found.');
     const existing = db
       .prepare('SELECT id FROM favorites WHERE user_id = ? AND business_id = ?')
       .get(req.user!.id, business.id) as { id: string } | undefined;
@@ -183,7 +184,7 @@ export function publicRouter(db: DatabaseSync): Router {
     const businessRows = db
       .prepare(
         `SELECT b.id FROM favorites f JOIN businesses b ON b.id = f.business_id
-         WHERE f.user_id = ? ORDER BY f.created_at DESC`,
+         WHERE f.user_id = ? AND b.status = 'approved' ORDER BY f.created_at DESC`,
       )
       .all(req.user!.id) as unknown as { id: string }[];
 

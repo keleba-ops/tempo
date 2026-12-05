@@ -155,7 +155,7 @@ export function messagesRouter(db: DatabaseSync): Router {
     if (req.user!.role === 'customer') {
       if (!businessId) throw new ApiError(400, 'Choose a business to message.');
       const business = getBusinessRowById(db, businessId);
-      if (!business) throw new ApiError(404, 'Business not found.');
+      if (!business || business.status !== 'approved') throw new ApiError(404, 'Business not found.');
       customerId = req.user!.id;
     } else {
       const business = getBusinessRowByOwner(db, req.user!.id, req.user!.id);

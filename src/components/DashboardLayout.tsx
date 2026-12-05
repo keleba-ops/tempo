@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Scissors,
   Settings,
+  ShieldCheck,
   Sparkles,
   Store,
   X,
@@ -45,13 +46,52 @@ const ownerNav = [
   { to: '/owner/notifications', label: 'Notifications', icon: Bell },
 ];
 
-export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) {
+const adminNav = [
+  { to: '/admin', label: 'Businesses', icon: ShieldCheck, end: true },
+];
+
+type Variant = 'customer' | 'owner' | 'admin';
+type ListingStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+/** Tells an owner where their listing stands while it is not live. */
+function ListingBanner({ status, note }: { status: ListingStatus; note: string }) {
+  if (status === 'approved') return null;
+  const copy = {
+    pending: { title: 'Your business is waiting for approval', body: 'Customers cannot see or book it yet. Finish your profile, services and hours meanwhile; we will email you when it is live.' },
+    rejected: { title: 'Your listing needs a few changes', body: `${note ? `${note} ` : ''}Update your business profile and it goes back for review automatically.` },
+    suspended: { title: 'Your business is offline', body: `${note ? `${note} ` : ''}Customers cannot see it or book new appointments. Existing appointments are unchanged.` },
+  }[status];
+  return (
+    <div className={`listing-banner listing-banner-${status}`} role="status">
+      <strong>{copy.title}</strong>
+      <span>{copy.body}</span>
+      {status === 'rejected' && <Link to="/owner/settings" className="btn btn-sm btn-accent">Edit business profile</Link>}
+    </div>
+  );
+}
+
+export function DashboardLayout({ variant }: { variant: Variant }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [messageUnread, setMessageUnread] = useState(0);
-  const nav = variant === 'owner' ? ownerNav : customerNav;
+  const [listing, setListing] = useState<{ status: ListingStatus; note: string } | null>(null);
+  const baseNav = variant === 'owner' ? ownerNav : variant === 'admin' ? adminNav : customerNav;
+  const homePath = variant === 'owner' ? '/owner' : variant === 'admin' ? '/admin' : '/account';
+  // Admins see a way in from their usual dashboard, and a way back from the admin area.
+  const nav = user?.isAdmin && variant !== 'admin'
+    ? [...baseNav, { to: '/admin', label: 'Admin', icon: ShieldCheck, end: false }]
+    : variant === 'admin'
+      ? [...baseNav, { to: user?.role === 'owner' ? '/owner' : '/account', label: user?.role === 'owner' ? 'My studio' : 'My account', icon: LayoutDashboard, end: false }]
+      : baseNav;
+
+  useEffect(() => {
+    if (variant !== 'owner' || !user) return;
+    get<{ business: { status?: ListingStatus; reviewNote?: string } }>('/owner/business')
+      .then(({ business }) => setListing({ status: business.status ?? 'approved', note: business.reviewNote ?? '' }))
+      .catch(() => undefined);
+  }, [variant, user, location.pathname]);
 
   useEffect(() => {
     if (!user) return;
@@ -99,7 +139,7 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
       item.end ? location.pathname === item.to : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
     )
     .sort((a, b) => b.to.length - a.to.length)[0];
-  const currentLabel = matchedNav?.label || (variant === 'owner' ? 'Studio' : 'Account');
+  const currentLabel = matchedNav?.label || (variant === 'owner' ? 'Studio' : variant === 'admin' ? 'Admin' : 'Account');
 
   return (
     <div className={`dash-shell dash-${variant}`}>
@@ -110,13 +150,13 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
       />
       <aside className={`dash-sidebar ${drawerOpen ? 'open' : ''}`}>
         <div className="dash-sidebar-head">
-          <Logo to={variant === 'owner' ? '/owner' : '/account'} />
+          <Logo to={homePath} />
           <button className="dash-drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
             <X size={20} />
           </button>
         </div>
 
-        <div className="dash-section-label">{variant === 'owner' ? 'Your studio' : 'Your time'}</div>
+        <div className="dash-section-label">{variant === 'owner' ? 'Your studio' : variant === 'admin' ? 'Tempo admin' : 'Your time'}</div>
         <nav className="dash-nav" aria-label="Dashboard navigation">
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
@@ -137,11 +177,11 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
 
         <div className="dash-sidebar-spacer" />
 
-        {variant === 'owner' ? (
+        {variant === 'admin' ? null : variant === 'owner' ? (
           <div className="dash-side-cta">
             <Sparkles size={17} />
-            <strong>Looking good.</strong>
-            <p>Your public page is live and taking bookings.</p>
+            <strong>{!listing || listing.status === 'approved' ? 'Looking good.' : 'Not live yet.'}</strong>
+            <p>{!listing || listing.status === 'approved' ? 'Your public page is live and taking bookings.' : 'Only you can see your page until it is approved.'}</p>
             <Link to={user.businessSlug ? `/b/${user.businessSlug}` : '/owner/settings'}>
               View public page <ArrowUpRight size={14} />
             </Link>
@@ -158,11 +198,11 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
         )}
 
         <div className="dash-user">
-          <Link to={variant === 'owner' ? '/owner/settings' : '/account/settings'} className="dash-user-main">
+          <Link to={user.role === 'owner' ? '/owner/settings' : '/account/settings'} className="dash-user-main">
             <Avatar name={user.name} size="md" />
             <div>
               <strong>{user.name}</strong>
-              <span>{variant === 'owner' ? 'Business owner' : 'Tempo member'}</span>
+              <span>{variant === 'admin' ? 'Administrator' : variant === 'owner' ? 'Business owner' : 'Tempo member'}</span>
             </div>
           </Link>
           <button onClick={handleLogout} className="icon-btn" aria-label="Sign out">
@@ -181,7 +221,7 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
             <span className="dash-mobile-title">{currentLabel || (variant === 'owner' ? 'Studio' : 'Account')}</span>
           </div>
           <div className="dash-topbar-context">
-            <span className="dash-topbar-label">{variant === 'owner' ? 'Studio dashboard' : 'My Tempo'}</span>
+            <span className="dash-topbar-label">{variant === 'owner' ? 'Studio dashboard' : variant === 'admin' ? 'Tempo admin' : 'My Tempo'}</span>
             <span className="dash-topbar-divider" />
             <span className="dash-topbar-section">{currentLabel || 'Overview'}</span>
           </div>
@@ -191,7 +231,7 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
             </Link>
             <NotificationBell />
             <Link
-              to={variant === 'owner' ? '/owner/settings' : '/account/settings'}
+              to={user.role === 'owner' ? '/owner/settings' : '/account/settings'}
               className="dash-avatar-link"
               aria-label="Account settings"
             >
@@ -200,6 +240,7 @@ export function DashboardLayout({ variant }: { variant: 'customer' | 'owner' }) 
           </div>
         </header>
         <main className="dash-content">
+          {variant === 'owner' && listing && <ListingBanner status={listing.status} note={listing.note} />}
           <Outlet />
         </main>
       </div>

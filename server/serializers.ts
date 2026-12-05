@@ -1,13 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { DateTime } from 'luxon';
-import type {
-  Booking,
-  BusinessDetail,
-  BusinessSummary,
-  Role,
-  Service,
-  User,
-} from '../shared/types.js';
+import type { Booking, BusinessDetail, BusinessSummary, Role, Service, User, BusinessStatus } from '../shared/types.js';
 import { getExceptions, getWeeklyHours } from './slots.js';
 
 export interface BusinessRow {
@@ -27,6 +20,9 @@ export interface BusinessRow {
   cover_image: string;
   accent_color: string;
   approval_required: number;
+  status: BusinessStatus;
+  review_note: string;
+  reviewed_at: string | null;
   rating: number;
   review_count: number;
   owner_name: string;
@@ -115,7 +111,7 @@ export function getBusinessRowByOwner(
 
 export function listBusinessRows(db: DatabaseSync, viewerId: string | null = null): BusinessRow[] {
   return db
-    .prepare(`${BUSINESS_SELECT} ORDER BY b.rating DESC, b.review_count DESC, b.created_at ASC`)
+    .prepare(`${BUSINESS_SELECT} WHERE b.status = 'approved' ORDER BY b.rating DESC, b.review_count DESC, b.created_at ASC`)
     .all(viewerId || '') as unknown as BusinessRow[];
 }
 
@@ -195,7 +191,14 @@ export function buildBusinessDetail(
     weeklyHours: getWeeklyHours(db, row.id),
     exceptions: getExceptions(db, row.id),
     favoriteServices,
+    // Owner's own view only: where the listing stands in vetting.
+    ...(includeInactive ? { status: row.status, reviewNote: row.review_note } : {}),
   };
+}
+
+/** Customers only ever reach approved businesses; the owner and admins can still open their own/any listing. */
+export function isVisibleTo(row: Pick<BusinessRow, 'status' | 'owner_id'>, viewer: User | null | undefined): boolean {
+  return row.status === 'approved' || (!!viewer && (viewer.id === row.owner_id || !!viewer.isAdmin));
 }
 
 export const BOOKING_SELECT = `

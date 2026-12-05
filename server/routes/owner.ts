@@ -19,6 +19,7 @@ import {
 } from '../serializers.js';
 import { getExceptions, getWeeklyHours, getWindowsForDate } from '../slots.js';
 import { ApiError, nowIso, timeToMinutes, uid } from '../utils.js';
+import { notifyAdminsOfReview } from '../admin-service.js';
 
 const businessSchema = z.object({
   name: z.string().trim().min(2, 'Business name is required.').max(100).optional(),
@@ -174,6 +175,11 @@ export function ownerRouter(db: DatabaseSync): Router {
       input.approvalRequired === undefined ? current.approval_required : input.approvalRequired ? 1 : 0,
       current.id,
     );
+    // A rejected listing goes back into the review queue as soon as the owner changes it.
+    if (current.status === 'rejected') {
+      db.prepare("UPDATE businesses SET status = 'pending' WHERE id = ?").run(current.id);
+      notifyAdminsOfReview(db, input.name ?? current.name, 'resubmitted');
+    }
     const updated = getOwnerBusiness(db, req.user!.id);
     res.json({ business: buildBusinessDetail(db, updated, req.user!, true) });
   });

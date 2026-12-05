@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import { createFailureGuard, rateLimit } from '../security.js';
 import { generateCode, hashCode, hashPin, isWeakPin, verifyPin } from '../pin.js';
 import { deleteAccount } from '../account-service.js';
+import { notifyAdminsOfReview } from '../admin-service.js';
 
 // Burns the same time as a real check so unknown emails can't be told apart by response speed.
 const DUMMY_HASH = hashPin('000000');
@@ -230,8 +231,8 @@ export function authRouter(db: DatabaseSync): Router {
         db.prepare(
           `INSERT INTO businesses
             (id, owner_id, name, slug, category, tagline, description, address, city, country, phone, email, timezone,
-             cover_image, accent_color, approval_required, rating, review_count, created_at)
-           VALUES (?, ?, ?, ?, 'Services', 'A new place to book time.', '', '', '', 'Botswana', '', ?, ?, '/images/studio.jpg', '#b65b3d', 0, 5.0, 0, ?)`,
+             cover_image, accent_color, approval_required, rating, review_count, created_at, status)
+           VALUES (?, ?, ?, ?, 'Services', 'A new place to book time.', '', '', '', 'Botswana', '', ?, ?, '/images/studio.jpg', '#b65b3d', 0, 5.0, 0, ?, 'pending')`,
         ).run(businessId, userId, data.businessName, uniqueSlug(db, data.businessName), email, data.timezone, timestamp);
         for (let weekday = 1; weekday <= 5; weekday++) {
           db.prepare(
@@ -247,6 +248,7 @@ export function authRouter(db: DatabaseSync): Router {
 
     const token = createSession(db, userId);
     setSessionCookie(res, token);
+    if (data.role === 'owner') notifyAdminsOfReview(db, data.businessName, 'new');
     res.status(201).json({ user: mapUser(findUserById(db, userId)!), token });
   });
 

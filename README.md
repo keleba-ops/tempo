@@ -589,6 +589,19 @@ deployment:
 - **Cancellation policy:** a simple global 12-hour policy keeps the demo understandable. In a production
   product this would be configurable per business or service.
 
+## Admin and business vetting
+
+- **Who is an admin:** any account whose email is in the server variable `ADMIN_EMAILS` (comma-separated, set in Railway).
+  Admins sign in on the normal screen with email + PIN and get an **Admin** link in the sidebar (`/admin`). Rights are
+  checked on every request, so removing an email takes effect immediately; nobody can make themselves admin in the app.
+- **Vetting:** a business created at sign-up starts as `pending`: hidden from Explore, search, favourites and its public
+  page, and it cannot take bookings or new conversations. The owner still sees their dashboard with a status banner.
+  Admins get an email for each new or resubmitted business.
+- **Decisions** (`POST /api/admin/businesses/:id/decision`): approve (pending/rejected -> approved), reject (pending ->
+  rejected, reason required), suspend (approved -> suspended, reason required; existing appointments are kept),
+  reinstate (suspended -> approved). The owner is notified; every decision is logged in `admin_actions`.
+  A rejected owner who edits their business profile goes back to `pending` automatically.
+
 ## Backups and restore
 
 - **Daily snapshot** (production): `VACUUM INTO` copy in `/data/backups` on the Railway volume, newest 14 kept.

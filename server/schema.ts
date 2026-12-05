@@ -192,6 +192,16 @@ CREATE TABLE IF NOT EXISTS email_codes (
 );
 CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_codes(email, purpose, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_email_outbox_user ON email_outbox(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS admin_actions (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT,
+  admin_email TEXT NOT NULL,
+  business_id TEXT,
+  business_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
 `;
 
 export function initSchema(db: DatabaseSync): void {
@@ -210,6 +220,10 @@ function ensureMigrations(db: DatabaseSync): void {
     { table: 'bookings', column: 'service_address', definition: "TEXT NOT NULL DEFAULT ''" },
     { table: 'bookings', column: 'service_city', definition: "TEXT NOT NULL DEFAULT ''" },
     { table: 'bookings', column: 'contact_phone', definition: "TEXT NOT NULL DEFAULT ''" },
+    // Owner vetting. Businesses that existed before vetting stay live ('approved'); sign-up sets 'pending' explicitly.
+    { table: 'businesses', column: 'status', definition: "TEXT NOT NULL DEFAULT 'approved'" },
+    { table: 'businesses', column: 'review_note', definition: "TEXT NOT NULL DEFAULT ''" },
+    { table: 'businesses', column: 'reviewed_at', definition: 'TEXT' },
   ];
 
   for (const migration of migrations) {
@@ -218,4 +232,5 @@ function ensureMigrations(db: DatabaseSync): void {
       db.exec(`ALTER TABLE ${migration.table} ADD COLUMN ${migration.column} ${migration.definition}`);
     }
   }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_businesses_status ON businesses(status)');
 }

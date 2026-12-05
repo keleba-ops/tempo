@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { attachUser } from './auth.js';
 import { db, dbPath } from './db.js';
 import { scheduleBackups } from './backup.js';
+import { adminRouter } from './routes/admin.js';
 import { statusHandler } from './monitor.js';
 import { sendDueReminders } from './booking-service.js';
 import { ApiError } from './utils.js';
@@ -72,6 +73,7 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/health/status', statusHandler(db, backupDir));
 app.use('/api', authRouter(db));
 app.use('/api/owner', ownerRouter(db));
+app.use('/api/admin', adminRouter(db));
 app.use('/api', messagesRouter(db));
 app.use('/api', customerRouter(db));
 app.use('/api', publicRouter(db));

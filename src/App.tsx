@@ -28,6 +28,7 @@ import { OwnerBookings } from './pages/owner/OwnerBookings';
 import { OwnerServices } from './pages/owner/OwnerServices';
 import { OwnerAvailability } from './pages/owner/OwnerAvailability';
 import { OwnerSettings } from './pages/owner/OwnerSettings';
+import { AdminPage } from './pages/admin/AdminPage';
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -72,6 +73,16 @@ function RequireAuth({ role }: { role: 'owner' | 'customer' }) {
   if (user.role !== role) {
     return <Navigate to={user.role === 'owner' ? '/owner' : '/account'} replace />;
   }
+  return <Outlet />;
+}
+
+function RequireAdmin() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <div className="full-page-loader"><PageLoader label="Opening Tempo" /></div>;
+  if (!user) return <Navigate to={`/login?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
+  // The server enforces this too; the check here only decides what to show.
+  if (!user.isAdmin) return <NotFound />;
   return <Outlet />;
 }
 
@@ -120,6 +131,12 @@ export default function App() {
             <Route path="/owner/availability" element={<OwnerAvailability />} />
             <Route path="/owner/settings" element={<OwnerSettings />} />
             <Route path="/owner/notifications" element={<NotificationsPage />} />
+          </Route>
+        </Route>
+
+        <Route element={<RequireAdmin />}>
+          <Route element={<DashboardLayout variant="admin" />}>
+            <Route path="/admin" element={<AdminPage />} />
           </Route>
         </Route>
 

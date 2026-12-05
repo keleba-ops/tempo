@@ -54,6 +54,16 @@ const USER_SELECT = `
   LEFT JOIN businesses b ON b.owner_id = u.id
 `;
 
+/** Admins are configured on the server (ADMIN_EMAILS, comma-separated), never granted from inside the app. */
+export function isAdminEmail(email: string): boolean {
+  const list = (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim()).filter(Boolean);
+}
+
 export function mapUser(row: UserRow): User {
   return {
     id: row.id,
@@ -67,6 +77,7 @@ export function mapUser(row: UserRow): User {
     city: row.city,
     mustChangePassword: Boolean(row.must_change_password),
     ...(row.business_id ? { businessId: row.business_id, businessSlug: row.business_slug ?? undefined } : {}),
+    ...(isAdminEmail(row.email) ? { isAdmin: true } : {}),
   };
 }
 
@@ -182,6 +193,21 @@ export function requireOwner(req: Request, _res: Response, next: NextFunction): 
   if (req.user.role !== 'owner') {
     const err = new Error('This action is for business owners.') as Error & { status: number };
     err.status = 403;
+    return next(err);
+  }
+  next();
+}
+
+export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user) {
+    const err = new Error('Please sign in to continue.') as Error & { status: number };
+    err.status = 401;
+    return next(err);
+  }
+  // Re-checked against the live list on every request, so removing an email takes effect immediately.
+  if (!isAdminEmail(req.user.email)) {
+    const err = new Error('Not found') as Error & { status: number };
+    err.status = 404;
     return next(err);
   }
   next();

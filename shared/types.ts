@@ -15,7 +15,11 @@ export interface User {
   mustChangePassword?: boolean;
   businessId?: string;
   businessSlug?: string;
+  /** True for emails listed in the server's ADMIN_EMAILS. */
+  isAdmin?: boolean;
 }
+
+export type BusinessStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export interface Service {
   id: string;
@@ -71,6 +75,9 @@ export interface AvailabilityException {
 }
 
 export interface BusinessDetail extends BusinessSummary {
+  /** Present on the owner's own view only. */
+  status?: BusinessStatus;
+  reviewNote?: string;
   description: string;
   phone: string;
   email: string;
