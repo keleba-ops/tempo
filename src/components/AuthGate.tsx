@@ -51,6 +51,8 @@ export function AuthGate() {
 
   // Legal pages must stay readable before sign-up, so the gate never covers them.
   if (pathname === '/privacy' || pathname === '/terms') return null;
+  // The admin area has its own sign-in page, with no sign-up.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
   if (loading || user) return null;
 
   function switchMode(next: Mode) {

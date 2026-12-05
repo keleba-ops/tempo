@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarCheck, CalendarRange, Clock3, MessageCircle, Search, Share2, Smartphone, Sparkles, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { Modal } from './Modal';
 import { useAuth } from '../context/AuthContext';
 import { isIosDevice } from '../lib/pwa';
@@ -34,6 +35,7 @@ const OWNER: Step[] = [
 ];
 
 export function WelcomeWizard() {
+  const { pathname } = useLocation();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -51,7 +53,7 @@ export function WelcomeWizard() {
     }
   }, [key]);
 
-  if (!user || !open) return null;
+  if (!user || !open || pathname === '/admin' || pathname.startsWith('/admin/')) return null;
   const steps = user.role === 'owner' ? OWNER : CUSTOMER;
   const step = steps[index];
   const last = index === steps.length - 1;

@@ -183,7 +183,7 @@ export function notifyAdminsOfReview(db: DatabaseSync, businessName: string, why
         heading: why === 'new' ? 'A new business is waiting for approval' : 'A business updated its listing after a rejection',
         intro: `${businessName} is hidden from customers until you approve it.`,
         ctaLabel: 'Open the review queue',
-        ctaUrl: '/admin',
+        ctaUrl: '/admin/login',
       },
     }).catch(() => undefined);
   }

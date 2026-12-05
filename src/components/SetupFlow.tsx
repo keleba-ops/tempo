@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { MapPin } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { Modal } from './Modal';
 import { Spinner } from './Loading';
 import { saveProfile, useAuth } from '../context/AuthContext';
@@ -11,13 +12,14 @@ export function needsSetup(user: { city: string; address: string } | null): bool
 
 /** Forced first-run step: give a location so nearby providers can be shown. */
 export function SetupFlow() {
+  const { pathname } = useLocation();
   const { user, updateUser } = useAuth();
   const [city, setCity] = useState(user?.city || 'Gaborone');
   const [address, setAddress] = useState(user?.address || '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!user || !needsSetup(user)) return null;
+  if (!user || !needsSetup(user) || pathname === '/admin' || pathname.startsWith('/admin/')) return null;
   async function submitLocation(event: FormEvent) {
     event.preventDefault();
     setError('');

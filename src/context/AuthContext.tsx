@@ -14,6 +14,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (input: { email: string; pin: string }) => Promise<User>;
+  verifyAdmin: (input: { email: string; code: string }) => Promise<User>;
   startRegister: (input: RegisterStartInput) => Promise<void>;
   verifyRegister: (input: { email: string; code: string; pin: string }) => Promise<User>;
   startRecover: (email: string) => Promise<void>;
@@ -56,6 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (input: { email: string; pin: string }) => {
     const data = await post<{ user: User }>('/auth/login', input);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const verifyAdmin = useCallback(async (input: { email: string; code: string }) => {
+    const data = await post<{ user: User }>('/auth/admin/verify', input);
     setUser(data.user);
     return data.user;
   }, []);
@@ -105,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser }),
-    [user, loading, login, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser],
+    () => ({ user, loading, login, verifyAdmin, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser }),
+    [user, loading, login, verifyAdmin, startRegister, verifyRegister, startRecover, verifyRecover, changePin, logout, deleteAccount, refresh, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

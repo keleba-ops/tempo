@@ -592,8 +592,13 @@ deployment:
 ## Admin and business vetting
 
 - **Who is an admin:** any account whose email is in the server variable `ADMIN_EMAILS` (comma-separated, set in Railway).
-  Admins sign in on the normal screen with email + PIN and get an **Admin** link in the sidebar (`/admin`). Rights are
-  checked on every request, so removing an email takes effect immediately; nobody can make themselves admin in the app.
+  The list is checked on every request, so removing an email takes effect immediately; nobody can make themselves admin.
+- **Admin sign-in** (`/admin/login`, bookmark it; nothing links to it): two steps, email + PIN, then a 6-digit code
+  emailed to the admin's inbox (`POST /api/auth/login {adminOnly: true}` -> `POST /api/auth/admin/verify`). Only that
+  second step gives a session admin rights, for 12 hours (`sessions.admin_until`); signing in on the normal page never
+  does. Non-admin accounts are refused with the same message as a wrong PIN. No sign-up: an admin email cannot create
+  an account through sign-up; the first time, the admin uses "Forgot your PIN?" on the admin page, which creates the
+  account once the emailed code is entered. Without an admin session, `/admin` and `/api/admin/*` answer "not found".
 - **Vetting:** a business created at sign-up starts as `pending`: hidden from Explore, search, favourites and its public
   page, and it cannot take bookings or new conversations. The owner still sees their dashboard with a status banner.
   Admins get an email for each new or resubmitted business.

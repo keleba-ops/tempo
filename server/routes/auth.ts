@@ -9,6 +9,8 @@ import {
   findUserByEmail,
   findUserById,
   hashPassword,
+  grantAdminSession,
+  isAdminEmail,
   mapUser,
   requireAuth,
   setSessionCookie,
@@ -63,10 +65,13 @@ const registerStartSchema = z.object({
 const registerVerifySchema = z.object({ email: emailField, code: codeField, pin: pinField });
 const recoverStartSchema = z.object({ email: emailField });
 const recoverVerifySchema = z.object({ email: emailField, code: codeField, pin: pinField });
+const adminVerifySchema = z.object({ email: emailField, code: codeField });
 
 const loginSchema = z.object({
   email: emailField,
   pin: z.string().regex(/^\d{6}$/, 'Enter your 6-digit PIN.'),
+  // Set by the admin sign-in page: only admin accounts may get a session from it.
+  adminOnly: z.boolean().optional(),
 });
 
 const changePinSchema = z.object({ currentPin: pinField, newPin: pinField });
@@ -117,7 +122,7 @@ export function authRouter(db: DatabaseSync): Router {
   const startEmail = rateLimit({ windowMs: 3_600_000, max: 15, message: 'Too many codes requested for this email. Please try again later.', key: emailKey });
 
   /** Emails a fresh 6-digit code (older ones for the same purpose stop working). Returns false if it could not be delivered. */
-  async function issueCode(email: string, purpose: 'signup' | 'recover', payload: string, userId: string | null, name: string | null): Promise<boolean> {
+  async function issueCode(email: string, purpose: 'signup' | 'recover' | 'admin', payload: string, userId: string | null, name: string | null): Promise<boolean> {
     const ts = nowIso();
     db.prepare('UPDATE email_codes SET consumed_at = ? WHERE email = ? AND purpose = ? AND consumed_at IS NULL').run(ts, email, purpose);
     const code = generateCode();
@@ -128,17 +133,21 @@ export function authRouter(db: DatabaseSync): Router {
     const status = await deliverEmail(db, {
       userId,
       to: email,
-      subject: 'Your Tempo verification code',
+      subject: purpose === 'admin' ? 'Your Tempo admin sign-in code' : 'Your Tempo verification code',
       kind: `${purpose}_code`,
       redact: [code],
       content: {
-        kicker: purpose === 'signup' ? 'Welcome to Tempo' : 'Reset your PIN',
+        kicker: purpose === 'signup' ? 'Welcome to Tempo' : purpose === 'admin' ? 'Tempo admin sign-in' : 'Reset your PIN',
         heading: name ? `Hi ${name.split(' ')[0]}, here is your code` : 'Here is your code',
         intro: purpose === 'signup'
           ? 'Enter this code in Tempo to verify your email and choose your 6-digit PIN. It expires in 10 minutes.'
-          : 'Enter this code in Tempo to choose a new 6-digit PIN. It expires in 10 minutes.',
+          : purpose === 'admin'
+            ? 'Someone just entered your email and PIN on the Tempo admin sign-in page. Enter this code there to finish signing in. It expires in 10 minutes.'
+            : 'Enter this code in Tempo to choose a new 6-digit PIN. It expires in 10 minutes.',
         details: [{ label: 'Verification code', value: code }],
-        footnote: 'If you did not request this, you can ignore this email. Never share this code with anyone.',
+        footnote: purpose === 'admin'
+          ? 'If this was not you, someone knows your PIN: change it now with "Forgot your PIN?". Never share this code with anyone.'
+          : 'If you did not request this, you can ignore this email. Never share this code with anyone.',
       },
     });
     // Outside production the code is logged to a preview file, which is enough for development.
@@ -148,7 +157,7 @@ export function authRouter(db: DatabaseSync): Router {
   }
 
   /** Checks an emailed code. Wrong guesses are counted against the code, which dies after 5 tries. Returns its payload. */
-  function consumeCode(email: string, purpose: 'signup' | 'recover', code: string): string {
+  function consumeCode(email: string, purpose: 'signup' | 'recover' | 'admin', code: string): string {
     const row = db
       .prepare(
         `SELECT id, code_hash, payload, attempts FROM email_codes
@@ -194,6 +203,23 @@ export function authRouter(db: DatabaseSync): Router {
       }
       return res.json({ ok: true });
     }
+    if (isAdminEmail(email)) {
+      // Admin accounts are never created through sign-up; the admin sign-in page sets them up via "Forgot your PIN?".
+      // Same "ok" answer as any sign-up, so this cannot be used to discover which emails are admins.
+      await deliverEmail(db, {
+        userId: null,
+        to: email,
+        subject: 'Use the admin sign-in page',
+        kind: 'signup_admin',
+        content: {
+          kicker: 'Tempo admin',
+          heading: 'This email is an admin address',
+          intro: 'Someone (hopefully you) tried to create a Tempo account with this email. Admin accounts cannot be created through sign-up. Open the admin sign-in page and choose "Forgot your PIN?" to set your PIN.',
+          footnote: 'If this was not you, you can ignore this email. Nothing has been created.',
+        },
+      });
+      return res.json({ ok: true });
+    }
     const payload = JSON.stringify({
       name: input.name.trim(),
       role: input.role,
@@ -216,6 +242,7 @@ export function authRouter(db: DatabaseSync): Router {
     if (findUserByEmail(db, email)) {
       throw new ApiError(409, 'An account with that email already exists. Try signing in instead.');
     }
+    if (isAdminEmail(email)) throw new ApiError(403, 'This email cannot be used to create an account.');
 
     const userId = uid();
     const timestamp = nowIso();
@@ -257,9 +284,10 @@ export function authRouter(db: DatabaseSync): Router {
     const input = parseBody(recoverStartSchema, req.body);
     const email = input.email.trim().toLowerCase();
     const row = findUserByEmail(db, email);
-    if (row) {
+    if (row || isAdminEmail(email)) {
       // Delivery failure is not reported either: a different answer here would reveal that the account exists.
-      const ok = await issueCode(email, 'recover', '', row.id, row.name);
+      // An admin email with no account yet gets a code too: that is how an admin account is first set up.
+      const ok = await issueCode(email, 'recover', '', row?.id ?? null, row?.name ?? null);
       if (!ok) console.error('[tempo] recovery code could not be delivered');
     }
     res.json({ ok: true });
@@ -269,9 +297,17 @@ export function authRouter(db: DatabaseSync): Router {
     const input = parseBody(recoverVerifySchema, req.body);
     const email = input.email.trim().toLowerCase();
     if (isWeakPin(input.pin)) throw new ApiError(422, 'Choose a PIN that is not easy to guess (not 123456, 111111 and so on).');
-    const row = findUserByEmail(db, email);
-    if (!row) throw new ApiError(400, 'That code has expired or was never requested. Please request a new one.');
+    let row = findUserByEmail(db, email);
+    if (!row && !isAdminEmail(email)) throw new ApiError(400, 'That code has expired or was never requested. Please request a new one.');
     consumeCode(email, 'recover', input.code);
+    if (!row) {
+      // First sign-in of an admin listed in ADMIN_EMAILS: the emailed code proves the inbox, so create the account now.
+      db.prepare(
+        `INSERT INTO users (id, name, email, password_hash, role, email_notifications, in_app_notifications, created_at, must_change_password)
+         VALUES (?, 'Tempo admin', ?, ?, 'customer', 1, 1, ?, 0)`,
+      ).run(uid(), email, hashPin(input.pin), nowIso());
+      row = findUserByEmail(db, email)!;
+    }
     db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?').run(hashPin(input.pin), row.id);
     destroyOtherSessions(db, row.id, undefined); // signs out every device
     loginFailures.clear(`${req.ip}|${email}`);
@@ -281,7 +317,7 @@ export function authRouter(db: DatabaseSync): Router {
     res.json({ user: mapUser(findUserById(db, row.id)!), token });
   });
 
-  router.post('/auth/login', (req, res) => {
+  router.post('/auth/login', async (req, res) => {
     const input = parseBody(loginSchema, req.body);
     const row = findUserByEmail(db, input.email);
     const accountKey = input.email.trim().toLowerCase();
@@ -294,7 +330,8 @@ export function authRouter(db: DatabaseSync): Router {
       throw new ApiError(429, 'Too many failed sign-in attempts. Please wait a few minutes and try again.');
     }
     const ok = verifyPin(input.pin, row ? row.password_hash : DUMMY_HASH);
-    if (!row || !ok) {
+    // From the admin page a non-admin gets the same answer as a wrong PIN: it reveals nothing about who is an admin.
+    if (!row || !ok || (input.adminOnly && !isAdminEmail(row.email))) {
       loginFailures.fail(guardKey);
       accountFailures.fail(accountKey);
       throw new ApiError(401, 'That email and PIN do not match. Please try again.');
@@ -302,9 +339,29 @@ export function authRouter(db: DatabaseSync): Router {
     loginFailures.clear(guardKey);
     accountFailures.clear(accountKey);
     rememberDevice(accountKey, device);
+    if (input.adminOnly) {
+      // Step 1 of 2 passed (email + PIN). No session yet: step 2 is a code emailed to the admin's inbox.
+      if (!(await issueCode(accountKey, 'admin', '', row.id, row.name))) {
+        throw new ApiError(503, 'We could not send your sign-in code right now. Please try again in a few minutes.');
+      }
+      return res.json({ codeSent: true });
+    }
     const token = createSession(db, row.id);
     setSessionCookie(res, token);
     res.json({ user: mapUser(row), token });
+  });
+
+  // Step 2 of the admin sign-in: the emailed code. Only this route creates a session with admin rights.
+  router.post('/auth/admin/verify', (req, res) => {
+    const input = parseBody(adminVerifySchema, req.body);
+    const email = input.email.trim().toLowerCase();
+    const row = findUserByEmail(db, email);
+    if (!row || !isAdminEmail(email)) throw new ApiError(400, 'That code has expired or was never requested. Please sign in again.');
+    consumeCode(email, 'admin', input.code);
+    const token = createSession(db, row.id);
+    grantAdminSession(db, token);
+    setSessionCookie(res, token);
+    res.json({ user: { ...mapUser(row), isAdmin: true }, token });
   });
 
   router.post('/auth/logout', (req, res) => {

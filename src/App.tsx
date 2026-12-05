@@ -30,6 +30,7 @@ import { OwnerAvailability } from './pages/owner/OwnerAvailability';
 import { OwnerSettings } from './pages/owner/OwnerSettings';
 import { AdminPage } from './pages/admin/AdminPage';
 import { AdminUsers } from './pages/admin/AdminUsers';
+import { AdminLogin } from './pages/admin/AdminLogin';
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -79,11 +80,10 @@ function RequireAuth({ role }: { role: 'owner' | 'customer' }) {
 
 function RequireAdmin() {
   const { user, loading } = useAuth();
-  const location = useLocation();
   if (loading) return <div className="full-page-loader"><PageLoader label="Opening Tempo" /></div>;
-  if (!user) return <Navigate to={`/login?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
-  // The server enforces this too; the check here only decides what to show.
-  if (!user.isAdmin) return <NotFound />;
+  // Without an admin session the admin area looks like any missing page, signed in or not. Admins bookmark
+  // /admin/login. The server enforces this too; the check here only decides what to show.
+  if (!user?.isAdmin) return <NotFound />;
   return <Outlet />;
 }
 
@@ -135,6 +135,7 @@ export default function App() {
           </Route>
         </Route>
 
+        <Route path="/admin/login" element={<AdminLogin />} />
         <Route element={<RequireAdmin />}>
           <Route element={<DashboardLayout variant="admin" />}>
             <Route path="/admin" element={<AdminPage />} />

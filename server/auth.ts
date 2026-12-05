@@ -77,7 +77,6 @@ export function mapUser(row: UserRow): User {
     city: row.city,
     mustChangePassword: Boolean(row.must_change_password),
     ...(row.business_id ? { businessId: row.business_id, businessSlug: row.business_slug ?? undefined } : {}),
-    ...(isAdminEmail(row.email) ? { isAdmin: true } : {}),
   };
 }
 
@@ -120,6 +119,14 @@ export function generateTemporaryPassword(): string {
   return `${group()}-${group()}-${group()}`;
 }
 
+export const ADMIN_SESSION_HOURS = 12;
+
+/** Gives one session admin rights for ADMIN_SESSION_HOURS (after the emailed code is checked). */
+export function grantAdminSession(db: DatabaseSync, token: string): void {
+  const until = new Date(Date.now() + ADMIN_SESSION_HOURS * 3_600_000).toISOString();
+  db.prepare('UPDATE sessions SET admin_until = ? WHERE token_hash = ?').run(until, tokenHash(token));
+}
+
 export function destroySession(db: DatabaseSync, token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
@@ -154,6 +161,10 @@ export function attachUser(db: DatabaseSync) {
     if (row) {
       req.user = mapUser(row);
       req.sessionToken = token;
+      // Admin rights need both: the email is on ADMIN_EMAILS now, and this session passed the two-step admin sign-in
+      // recently. A PIN alone (any sign-in on the normal page) never grants them.
+      const s = db.prepare('SELECT admin_until FROM sessions WHERE token_hash = ?').get(tokenHash(token)) as { admin_until: string | null };
+      if (s.admin_until && s.admin_until > nowIso() && isAdminEmail(row.email)) req.user.isAdmin = true;
     } else {
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
     }
@@ -199,13 +210,9 @@ export function requireOwner(req: Request, _res: Response, next: NextFunction): 
 }
 
 export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
-  if (!req.user) {
-    const err = new Error('Please sign in to continue.') as Error & { status: number };
-    err.status = 401;
-    return next(err);
-  }
-  // Re-checked against the live list on every request, so removing an email takes effect immediately.
-  if (!isAdminEmail(req.user.email)) {
+  // isAdmin is set per request in attachUser (live ADMIN_EMAILS + an admin-verified session). Everyone else,
+  // signed in or not, gets "not found", so the API does not confirm that an admin area exists.
+  if (!req.user?.isAdmin) {
     const err = new Error('Not found') as Error & { status: number };
     err.status = 404;
     return next(err);

@@ -212,6 +212,8 @@ export function initSchema(db: DatabaseSync): void {
 function ensureMigrations(db: DatabaseSync): void {
   const migrations: { table: string; column: string; definition: string }[] = [
     { table: 'users', column: 'phone', definition: "TEXT NOT NULL DEFAULT ''" },
+    // Set only by the two-step admin sign-in; admin rights last until this time on that one session.
+    { table: 'sessions', column: 'admin_until', definition: 'TEXT' },
     { table: 'users', column: 'address', definition: "TEXT NOT NULL DEFAULT ''" },
     { table: 'users', column: 'must_change_password', definition: 'INTEGER NOT NULL DEFAULT 0' },
     { table: 'users', column: 'city', definition: "TEXT NOT NULL DEFAULT ''" },
